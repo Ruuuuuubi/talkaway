@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#e6eae8">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<title>TalkAway</title>
+<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "auto";</script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <img class="brand" src="/static/logo.svg" alt="TalkAway" title="TalkAway" width="48" height="48">
+  <details id="menu" class="menu" open>
+    <summary class="menu-bar">
+      <span class="menu-pair" id="menu-pair">Languages</span>
+      <span class="menu-mode" id="menu-mode">Automatic</span>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <span class="sr-only">Languages</span>
+    </summary>
+    <div class="menu-body">
+      <div class="pair">
+        <div class="side you"><span id="lang-a-label">You</span>
+          <button type="button" id="lang-a" class="lang-btn" aria-labelledby="lang-a-label lang-a"></button></div>
+        <button type="button" id="swap" class="icon-btn" title="Swap the two languages" aria-label="Swap the two languages">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg>
+        </button>
+        <div class="side other"><span id="target-label">Other person</span>
+          <button type="button" id="target" class="lang-btn" aria-labelledby="target-label target"></button></div>
+      </div>
+      <label class="who">
+        <span>Who is talking</span>
+        <select id="who" title="Automatic: the app works out the language. Any other choice is used for everything said or typed."></select>
+      </label>
+    </div>
+  </details>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="tabbtn-translate" aria-controls="tab-translate" aria-selected="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9v7H8l-4 3zM20 10v10l-4-3h-5v-2"/></svg><span>Translate</span></button>
+    <button role="tab" id="tabbtn-voices" aria-controls="tab-voices" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg><span>Voices</span></button>
+    <button role="tab" id="tabbtn-storage" aria-controls="tab-storage" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg><span>Storage</span></button>
+    <button role="tab" id="tabbtn-options" aria-controls="tab-options" aria-selected="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Options</span></button>
+    <span class="tab-line" aria-hidden="true"></span>
+  </nav>
+  <!-- Downloads show here, under the tabs, on every tab. -->
+  <div id="dl" class="progress-box" hidden>
+    <div class="progress-text" id="dl-text"></div>
+    <progress id="dl-bar" max="1" value="0"></progress>
+  </div>
+</header>
+
+<main>
+  <!-- Translate -->
+  <section id="tab-translate" role="tabpanel" aria-labelledby="tabbtn-translate">
+    <fieldset id="modes" class="modes">
+      <legend class="sr-only">What to translate</legend>
+      <label><input type="radio" name="mode" value="local" checked><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M2.5 19c.4-3.3 2.6-5 5.5-5s5.1 1.7 5.5 5M15.5 15.2c3-.6 5.3 1 6 3.8"/></svg><span>In person</span></label>
+      <label><input type="radio" name="mode" value="call"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13a8 8 0 0 1 16 0M4 13v4a2 2 0 0 0 2 2h1v-7H4zM20 13v4a2 2 0 0 1-2 2h-1v-7h3z"/></svg><span>Call</span></label>
+      <label><input type="radio" name="mode" value="listen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 15h6M16 15h1M7 11.5h2M12 11.5h5"/></svg><span>Subtitles</span></label>
+    </fieldset>
+
+    <button id="toggle" class="toggle" data-state="loading" aria-pressed="false" disabled>
+      <span class="viz" aria-hidden="true">
+        <span class="ring"></span>
+        <span class="spin"></span>
+        <svg class="glyph mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+        <svg class="glyph swap" viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg>
+        <svg class="glyph speaker" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wave w1" d="M15 9.2a4 4 0 0 1 0 5.6"/><path class="wave w2" d="M17.6 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>
+        <svg class="glyph moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <svg class="glyph alert" viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+      </span>
+      <span class="toggle-text">
+        <span class="toggle-mode" id="toggle-mode">Loading</span>
+        <span class="toggle-sub" id="toggle-sub">Starting TalkAway</span>
+      </span>
+      <canvas id="speech-line" class="speech-line" aria-hidden="true"></canvas>
+    </button>
+    <button id="panic" class="panic" aria-keyshortcuts="Escape">Stop <kbd>Esc</kbd></button>
+    <p id="status" class="status" role="status"></p>
+    <p id="phone-note" class="hint" hidden></p>
+
+    <section class="panel" id="listen-block" hidden>
+      <h2>Subtitles for what you hear</h2>
+      <p class="hint">For news, a video, a talk or a meeting. The translation is shown as text, and nothing is spoken.</p>
+      <label class="field">Listen to <select id="listen_device"></select></label>
+      <p class="hint">Use the microphone for a TV in the room. Use this computer's own sound for something playing here. The text follows a few seconds behind the speech, about 9 s at most.</p>
+      <button type="button" class="small" data-subtitles>Open the subtitle window</button>
+    </section>
+
+    <section class="panel" id="call-block" hidden>
+      <h2>Translate a call</h2>
+      <p class="hint">Works beside Teams, Zoom, Discord or a browser. The other person hears the translation, and you hear theirs. Wear headphones.</p>
+      <p id="call-note" class="notice" hidden></p>
+      <div id="call-suggest" class="suggest" hidden>
+        <p id="call-suggest-text"></p>
+        <button type="button" id="call-suggest-use" class="small">Use these</button>
+      </div>
+      <details class="more" id="call-devices-box">
+        <summary>Sound devices</summary>
+      <div class="call-devices">
+        <label class="field">Your microphone <select id="call_mic_device" data-kind="inputs"></select></label>
+        <label class="field">Their voice (the call app's sound) <select id="call_their_device" data-kind="inputs"></select></label>
+        <label class="field">Your headphones <select id="call_headphones_device" data-kind="outputs"></select></label>
+        <label class="field">Send to the call (virtual microphone) <select id="call_send_device" data-kind="outputs"></select></label>
+      </div>
+      </details>
+      <details class="more">
+        <summary>How to connect the call app</summary>
+      <ol class="steps">
+        <li>Install a virtual audio cable once, for example the free VB-CABLE from vb-audio.com. It adds a
+          virtual microphone called "CABLE Output". Skip this if the app found one above.</li>
+        <li>In the call app, set the microphone to that virtual microphone. Above, set "Send to the call" to
+          its other end ("CABLE Input").</li>
+        <li>For "Their voice", pick where the call app's sound can be recorded: a second virtual cable that the
+          call app's speaker plays into, or a loopback input of your sound card.</li>
+      </ol>
+      </details>
+      <details class="more">
+        <summary>Volume of each voice</summary>
+      <label class="field">Their real voice under the translation <output id="incoming_original_volume-out"></output>
+        <input type="range" id="incoming_original_volume" min="0" max="1" step="0.05">
+      </label>
+      <label class="field">Hear your own translation <output id="outgoing_self_monitor_volume-out"></output>
+        <input type="range" id="outgoing_self_monitor_volume" min="0" max="1" step="0.05">
+      </label>
+      <label class="field">Your real voice into the call <output id="outgoing_native_passthrough-out"></output>
+        <input type="range" id="outgoing_native_passthrough" min="0" max="1" step="0.05">
+      </label>
+      <p class="hint">0 % is off. With a loopback input their real voice already plays in your
+        headphones, so the first slider does nothing.</p>
+      </details>
+    </section>
+
+    <section class="block">
+      <h2>Type to speak</h2>
+      <form id="type-form" class="type-form">
+        <label for="type-text" class="sr-only">Text to speak</label>
+        <textarea id="type-text" rows="1" placeholder="Type and press Enter"></textarea>
+        <button type="submit" class="icon-btn send" aria-label="Speak" title="Speak">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+        </button>
+      </form>
+      <div id="phrases" class="phrases" aria-label="Quick phrases" hidden></div>
+    </section>
+
+    <section class="block">
+      <div class="block-head">
+        <h2>Transcript <span id="count" class="count"></span></h2>
+        <div class="row">
+          <button type="button" class="small" data-subtitles title="A window with the latest translation in large text">Large text</button>
+          <button type="button" id="replay" class="small" title="Translate the last 10 seconds again, with the languages chosen now"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.3-5.4M4.5 4v4h4"/></svg><span>Last 10 s</span></button>
+          <button type="button" id="clear-log" class="small">Clear</button>
+        </div>
+      </div>
+      <ol id="log" class="log" aria-live="polite" aria-relevant="additions"></ol>
+      <p id="log-empty" class="empty">Nothing said yet. Tap the button and speak, or type a sentence.</p>
+      <div class="log-actions">
+        <button data-copy="full" class="small">Copy full log</button>
+        <button data-save="full" class="small">Save full log</button>
+        <select id="save-fmt" aria-label="File format"><option value="txt">.txt</option><option value="md">.md</option></select>
+      </div>
+    </section>
+  </section>
+
+  <!-- Voices -->
+  <section id="tab-voices" role="tabpanel" aria-labelledby="tabbtn-voices" hidden>
+    <section class="block">
+      <h2>Voices</h2>
+      <div class="row">
+        <span>Preferred voice</span>
+        <label><input type="radio" name="gender" value="female"> Female</label>
+        <label><input type="radio" name="gender" value="male"> Male</label>
+      </div>
+      <label class="field">Search languages
+        <input id="voice-q" type="search" placeholder="Swedish or sv">
+      </label>
+      <ul id="voices" class="voices"></ul>
+      <p class="hint">Downloaded voices are listed first. Each one is 60 to 120 MB.</p>
+    </section>
+  </section>
+
+  <!-- Storage -->
+  <section id="tab-storage" role="tabpanel" aria-labelledby="tabbtn-storage" hidden>
+    <section class="block">
+      <h2>Storage</h2>
+      <p id="storage-total" class="total">Measuring...</p>
+      <div id="storage-bar" class="stack" role="img"></div>
+      <ul id="storage-legend" class="legend"></ul>
+      <table class="items">
+        <thead><tr><th scope="col">Item</th><th scope="col" class="num">Size</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+        <tbody id="storage-items"></tbody>
+      </table>
+      <p class="hint">Models in use cannot be deleted. A deleted model downloads again if you select it later.</p>
+    </section>
+  </section>
+
+  <!-- Options -->
+  <section id="tab-options" role="tabpanel" aria-labelledby="tabbtn-options" hidden>
+    <details class="group" name="options" id="group-sound" open>
+      <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8"/></svg><span class="g-title">Voice and microphone</span><span class="g-now" id="now-sound"></span></summary>
+      <section class="opt">
+        <h3>Spoken translations</h3>
+      <label class="switch"><input type="checkbox" id="speak_aloud"><span>Speak translations aloud</span></label>
+      <p class="hint">Off: translations appear as text only.</p>
+      </section>
+      <section class="opt">
+        <h3>Speaking speed</h3>
+      <label class="field">Translations read to you <output id="incoming_speed-out"></output>
+        <input type="range" id="incoming_speed" min="0.6" max="1.65" step="0.05">
+      </label>
+      <label class="field">Your translated speech <output id="outgoing_speed-out"></output>
+        <input type="range" id="outgoing_speed" min="0.6" max="1.65" step="0.05">
+      </label>
+      <p class="hint">1.00x is the normal speed of the voice.</p>
+      </section>
+      <section class="opt">
+        <h3>Microphone</h3>
+      <label class="field">How sure it must be that it hears speech <output id="vad_threshold-out"></output>
+        <input type="range" id="vad_threshold" min="0.2" max="0.9" step="0.05">
+      </label>
+      <p class="hint">Raise it if background noise gets translated. Lower it if quiet speech is missed.</p>
+      </section>
+      <section class="opt">
+        <h3>Announce</h3>
+      <p class="hint">Plays a short message saying that live translation is on.</p>
+      <div class="row">
+        <button id="announce-a" class="small">Announce in English</button>
+        <button id="announce-b" class="small">Announce in the other language</button>
+      </div>
+      </section>
+    </details>
+    <details class="group" name="options" id="group-models">
+      <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 2.5V6M14 2.5V6M10 18v3.5M14 18v3.5M2.5 10H6M2.5 14H6M18 10h3.5M18 14h3.5"/></svg><span class="g-title">Models and speed</span><span class="g-now" id="now-models"></span></summary>
+      <section class="opt">
+        <h3>Speech recognition</h3>
+      <label class="field">Speech recognition model <select id="model"></select></label>
+      <p class="hint" id="model-hint"></p>
+      <label class="field">Speech recognition runs on <select id="compute_device"></select></label>
+      <p class="hint" id="device-hint"></p>
+      </section>
+      <section class="opt">
+        <h3>Translation</h3>
+      <label class="field">Translation model
+        <select id="translation_model">
+          <option value="600M">Standard (NLLB-200 600M)</option>
+          <option value="1.3B">Better (NLLB-200 1.3B)</option>
+        </select>
+      </label>
+      <p class="hint" id="tm-hint"></p>
+      <label class="field">Translation runs on <select id="translation_device"></select></label>
+      <p class="hint" id="tdev-hint"></p>
+      <p class="hint">Voices always run on the CPU: they are quick there, and a graphics card would not make them faster.</p>
+      </section>
+      <section class="opt" id="custom-block">
+        <h3>Add another model</h3>
+      <p class="hint">Found a better model? Paste its Hugging Face link. The app checks that it can run the model
+        before anything is downloaded. It accepts Whisper models converted for OpenVINO or ONNX, and NLLB-200
+        translation models converted for CTranslate2.</p>
+      <form id="custom-form" class="custom-row">
+        <input type="url" id="custom-link" placeholder="https://huggingface.co/owner/model" autocomplete="off" aria-label="Hugging Face link">
+        <button class="small" id="custom-check">Check</button>
+      </form>
+      <p class="hint" id="custom-result" role="status"></p>
+      <button type="button" class="small" id="custom-add" hidden>Download and add</button>
+      </section>
+      <section class="opt">
+        <h3>Speed test</h3>
+      <p class="hint">Times one spoken sentence through recognition, translation and speech, and measures the memory used.
+        The translator unloads during the test and loads again afterwards.</p>
+      <div class="speed">
+        <div class="speed-card" data-profile="high">
+          <button type="button" class="small" data-speedtest="high">Test speed (high end)</button>
+          <p class="hint est"></p><div class="result"></div>
+        </div>
+        <div class="speed-card" data-profile="low">
+          <button type="button" class="small" data-speedtest="low">Test speed (no graphics card)</button>
+          <p class="hint est"></p><div class="result"></div>
+        </div>
+      </div>
+      </section>
+    </details>
+    <details class="group" name="options" id="group-phone">
+      <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span class="g-title">Phone</span><span class="g-now" id="now-phone"></span></summary>
+      <section class="opt">
+        <h3>Use your phone as microphone and speaker</h3>
+      <p class="hint">Use your phone as the microphone and speaker, anywhere: the phone talks to this computer
+        through Tailscale, a free private network app. No router or firewall ports need opening; the
+        translator sets up the connection itself while it runs.</p>
+      <ol class="steps" id="phone-steps">
+        <li data-step="installed">Install Tailscale on this computer and log in:
+          <a href="https://tailscale.com/download" target="_blank" rel="noopener">tailscale.com/download</a>.</li>
+        <li data-step="running">Install Tailscale on the phone (App Store or Google Play) and log in with the same account.</li>
+        <li data-step="https">Turn on HTTPS: in the Tailscale admin console, open
+          <a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">DNS</a> and switch on
+          MagicDNS and HTTPS Certificates. The phone's browser only allows the microphone over HTTPS.</li>
+        <li data-step="enabled"><label class="switch"><input type="checkbox" id="phone_access"><span>Allow my phone to connect over Tailscale</span></label>
+          This starts the phone address at once.</li>
+        <li data-step="helper">On the phone (Tailscale switched on), open the address below and tap the big button.
+          The phone then uses its own microphone and speaker.</li>
+      </ol>
+      <div class="phone-address">
+        <span>Phone address:</span> <code id="phone-url">-</code>
+        <button type="button" id="phone-copy" class="small">Copy</button>
+        <button type="button" id="phone-check" class="small">Check again</button>
+      </div>
+      <p class="hint" id="phone-help"></p>
+      </section>
+    </details>
+    <details class="group" name="options" id="group-typing">
+      <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg><span class="g-title">Quick phrases</span><span class="g-now" id="now-typing"></span></summary>
+      <section class="opt">
+        <h3>Phrases you say often</h3>
+      <label class="switch"><input type="checkbox" id="show_quick_phrases"><span>Show quick phrase buttons under the typing box</span></label>
+      <textarea id="phrases-edit" rows="3" aria-describedby="phrases-hint"></textarea>
+      <p id="phrases-hint" class="hint">One phrase per line, in your language.</p>
+      </section>
+    </details>
+    <details class="group" name="options" id="group-app">
+      <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/></svg><span class="g-title">This app</span><span class="g-now" id="now-app"></span></summary>
+      <section class="opt">
+        <h3>Appearance</h3>
+      <label class="field">Theme
+        <select id="theme">
+          <option value="auto">Same as this device</option>
+          <option value="light">Light grey</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      </section>
+      <section class="opt">
+        <h3>Sleep when unused</h3>
+      <label class="field">Unload the models when unused for
+        <select id="rest_after_minutes">
+          <option value="5">5 minutes</option><option value="15">15 minutes</option>
+          <option value="30">30 minutes</option><option value="0">Never</option>
+        </select>
+      </label>
+      <p class="hint">Frees memory. The big button then shows "Asleep"; tap it to wake up.</p>
+      <button type="button" id="rest-now" class="small">Rest now</button>
+      </section>
+      <section class="opt" id="autostart-block" hidden>
+        <h3>Start with the computer</h3>
+      <label class="switch"><input type="checkbox" id="autostart"><span id="autostart-label">Start with Windows, in the background</span></label>
+      <p class="hint">The translator starts when you sign in, without a window. Open the page from the Translator
+        shortcut or your phone. Closing the page does not stop it. Quit does. <span id="autostart-where"></span></p>
+      </section>
+      <section class="opt">
+        <h3>Status</h3>
+      <ul class="lamps" aria-label="What is in use">
+        <li class="lamp" id="light-NPU">NPU</li>
+        <li class="lamp" id="light-GPU">GPU</li>
+        <li class="lamp" id="light-CPU">CPU</li>
+        <li class="lamp" id="light-mic">Microphone</li>
+        <li class="lamp" id="light-phone">Phone</li>
+      </ul>
+      <label class="switch"><input type="checkbox" id="keep_recordings"><span>Keep the last 30 sentences heard</span></label>
+      <p class="hint">Saved only on this computer, for troubleshooting. Older ones are deleted automatically.</p>
+      <p id="restart" class="hint" hidden>Restart the app to apply the change.</p>
+      <pre id="hw" class="hw"></pre>
+      </section>
+    </details>
+  </section>
+
+  <footer class="foot">
+    <p class="safety"><strong>Translations can be wrong.</strong> Do not rely on them for medical, legal or safety
+      matters: use a qualified interpreter. In an emergency, call your local emergency number.</p>
+    <button id="quit" class="small">Quit TalkAway</button>
+  </footer>
+</main>
+
+<dialog id="picker" aria-labelledby="picker-title">
+  <form method="dialog" class="picker">
+    <h2 id="picker-title">Choose a language</h2>
+    <input type="search" id="picker-q" placeholder="Type to search" autocomplete="off" aria-label="Search languages">
+    <ul id="picker-list" class="picker-list" aria-labelledby="picker-title"></ul>
+    <button value="cancel" class="small">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="setup" aria-labelledby="setup-title">
+  <form method="dialog" id="setup-form">
+    <h2 id="setup-title" class="setup-title"><img src="/static/logo.svg" alt="" width="40" height="40">Set up TalkAway</h2>
+    <section>
+      <h3>This computer</h3>
+      <p id="setup-hw"></p>
+      <ul id="setup-fixes" class="fixes"></ul>
+      <button type="button" id="setup-recheck" class="small">Check again</button>
+    </section>
+    <section>
+      <h3>You</h3>
+      <label class="field">Your language <select id="setup-lang"></select></label>
+      <div class="row">
+        <span>Voice</span>
+        <label><input type="radio" name="setup-gender" value="female" checked> Female</label>
+        <label><input type="radio" name="setup-gender" value="male"> Male</label>
+      </div>
+      <label class="field">Language you will translate to
+        <select id="setup-target"></select>
+      </label>
+    </section>
+    <p class="hint">Models download once: about 1.5 GB without a graphics card, 3 GB with an Intel one, 4.5 GB with an AMD or NVIDIA one. After that the translator works offline.</p>
+    <section class="safety-box">
+      <h3>Before you start</h3>
+      <p>This app can mishear and mistranslate, also when the sentence sounds right. Do not rely on it for medical,
+        legal or safety matters: use a qualified interpreter. In an emergency, call your local emergency number.</p>
+    </section>
+    <button id="setup-go" type="submit" class="primary">Download and start</button>
+  </form>
+</dialog>
+
+<div id="tip" class="tip" hidden></div>
+<div id="toast" class="toast" role="alert" hidden></div>
+<script src="/static/speechline.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

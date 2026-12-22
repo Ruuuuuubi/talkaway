@@ -1,0 +1,311 @@
+{
+ "_about": "Fixed translations for short phrases that NLLB-200 mistranslates when they stand alone ('Ja' -> French 'Je vous en prie'). The whole input must match one of the forms (case and punctuation ignored). The first form is what gets spoken. Written by hand; extend with care.",
+ "phrases": {
+  "yes": {
+   "en": [
+    "Yes"
+   ],
+   "no": [
+    "Ja"
+   ],
+   "nn": [
+    "Ja"
+   ],
+   "sv": [
+    "Ja"
+   ],
+   "da": [
+    "Ja"
+   ],
+   "de": [
+    "Ja"
+   ],
+   "fr": [
+    "Oui"
+   ],
+   "es": [
+    "Sí",
+    "Si"
+   ],
+   "it": [
+    "Sì",
+    "Si"
+   ],
+   "pt": [
+    "Sim"
+   ],
+   "nl": [
+    "Ja"
+   ],
+   "pl": [
+    "Tak"
+   ],
+   "fi": [
+    "Kyllä"
+   ],
+   "hu": [
+    "Igen"
+   ]
+  },
+  "no": {
+   "en": [
+    "No"
+   ],
+   "no": [
+    "Nei"
+   ],
+   "nn": [
+    "Nei"
+   ],
+   "sv": [
+    "Nej"
+   ],
+   "da": [
+    "Nej"
+   ],
+   "de": [
+    "Nein"
+   ],
+   "fr": [
+    "Non"
+   ],
+   "es": [
+    "No"
+   ],
+   "it": [
+    "No"
+   ],
+   "pt": [
+    "Não",
+    "Nao"
+   ],
+   "nl": [
+    "Nee"
+   ],
+   "pl": [
+    "Nie"
+   ],
+   "fi": [
+    "Ei"
+   ],
+   "hu": [
+    "Nem"
+   ]
+  },
+  "one_moment": {
+   "en": [
+    "One moment, please",
+    "One moment please",
+    "One moment"
+   ],
+   "no": [
+    "Et øyeblikk, takk",
+    "Et øyeblikk",
+    "Vent litt"
+   ],
+   "nn": [
+    "Eit augneblink, takk",
+    "Eit augneblink"
+   ],
+   "sv": [
+    "Ett ögonblick, tack",
+    "Ett ögonblick"
+   ],
+   "da": [
+    "Et øjeblik, tak",
+    "Et øjeblik"
+   ],
+   "de": [
+    "Einen Moment, bitte",
+    "Einen Moment bitte",
+    "Einen Moment"
+   ],
+   "fr": [
+    "Un instant, s'il vous plaît",
+    "Un instant"
+   ],
+   "es": [
+    "Un momento, por favor",
+    "Un momento"
+   ],
+   "it": [
+    "Un momento, per favore",
+    "Un momento"
+   ],
+   "pt": [
+    "Um momento, por favor",
+    "Um momento"
+   ],
+   "nl": [
+    "Een moment, alstublieft",
+    "Een moment"
+   ],
+   "pl": [
+    "Chwileczkę, proszę",
+    "Chwileczkę"
+   ],
+   "fi": [
+    "Hetkinen, kiitos",
+    "Hetkinen"
+   ],
+   "hu": [
+    "Egy pillanat, kérem",
+    "Egy pillanat"
+   ]
+  },
+  "thank_you": {
+   "en": [
+    "Thank you",
+    "Thanks"
+   ],
+   "no": [
+    "Takk",
+    "Tusen takk"
+   ],
+   "nn": [
+    "Takk"
+   ],
+   "sv": [
+    "Tack"
+   ],
+   "da": [
+    "Tak"
+   ],
+   "de": [
+    "Danke",
+    "Danke schön", "Dankeschön", "Vielen Dank"
+   ],
+   "fr": [
+    "Merci"
+   ],
+   "es": [
+    "Gracias"
+   ],
+   "it": [
+    "Grazie"
+   ],
+   "pt": [
+    "Obrigado",
+    "Obrigada"
+   ],
+   "nl": [
+    "Dank u",
+    "Dank je",
+    "Bedankt"
+   ],
+   "pl": [
+    "Dziękuję"
+   ],
+   "fi": [
+    "Kiitos"
+   ],
+   "hu": [
+    "Köszönöm",
+    "Köszönöm szépen",
+    "Köszi"
+   ]
+  },
+  "hello": {
+   "en": [
+    "Hello",
+    "Hi"
+   ],
+   "no": [
+    "Hei",
+    "Hallo"
+   ],
+   "nn": [
+    "Hei"
+   ],
+   "sv": [
+    "Hej",
+    "Hallå"
+   ],
+   "da": [
+    "Hej"
+   ],
+   "de": [
+    "Hallo"
+   ],
+   "fr": [
+    "Bonjour"
+   ],
+   "es": [
+    "Hola"
+   ],
+   "it": [
+    "Buongiorno",
+    "Ciao"
+   ],
+   "pt": [
+    "Olá",
+    "Ola"
+   ],
+   "nl": [
+    "Hallo"
+   ],
+   "pl": [
+    "Dzień dobry",
+    "Cześć"
+   ],
+   "fi": [
+    "Hei"
+   ],
+   "hu": [
+    "Jó napot",
+    "Szia",
+    "Helló"
+   ]
+  },
+  "goodbye": {
+   "en": [
+    "Goodbye",
+    "Bye"
+   ],
+   "no": [
+    "Ha det",
+    "Ha det bra"
+   ],
+   "nn": [
+    "Ha det"
+   ],
+   "sv": [
+    "Hej då"
+   ],
+   "da": [
+    "Farvel"
+   ],
+   "de": [
+    "Auf Wiedersehen",
+    "Tschüss"
+   ],
+   "fr": [
+    "Au revoir"
+   ],
+   "es": [
+    "Adiós",
+    "Adios"
+   ],
+   "it": [
+    "Arrivederci"
+   ],
+   "pt": [
+    "Até logo",
+    "Tchau"
+   ],
+   "nl": [
+    "Tot ziens"
+   ],
+   "pl": [
+    "Do widzenia"
+   ],
+   "fi": [
+    "Näkemiin"
+   ],
+   "hu": [
+    "Viszontlátásra",
+    "Viszlát"
+   ]
+  }
+ }
+}

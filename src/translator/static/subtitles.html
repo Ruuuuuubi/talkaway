@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subtitles - TalkAway</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<style>
+  :root { --size: 40px; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #000; color: #fff; font-family: "Segoe UI", system-ui, sans-serif;
+    display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden;
+  }
+  #lines { padding: 16px 28px 20px; display: grid; gap: 10px; }
+  .line { font-size: var(--size); line-height: 1.25; font-weight: 600; text-wrap: balance; }
+  .line.old { opacity: 0.55; font-size: calc(var(--size) * 0.8); }
+  .orig { display: block; font-size: calc(var(--size) * 0.45); font-weight: 400; opacity: 0.7; margin-top: 4px; }
+  body.no-orig .orig { display: none; }
+  .bar {
+    position: fixed; top: 8px; right: 8px; display: flex; gap: 6px; align-items: center;
+    opacity: 0; transition: opacity 200ms;
+  }
+  body:hover .bar, .bar:focus-within { opacity: 1; }
+  .bar button {
+    background: #222; color: #fff; border: 1px solid #444; border-radius: 8px; min-width: 36px; height: 32px;
+    font-size: 14px; cursor: pointer; padding: 0 10px;
+  }
+  .state { position: fixed; top: 12px; left: 14px; font-size: 13px; color: #aaa; display: flex; gap: 8px; align-items: center; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; }
+  .dot.on { background: #3ddc84; }
+  .dot.busy { background: #6b8cff; }
+  .w { display: inline-block; white-space: pre-wrap; animation: word 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  @keyframes word { from { opacity: 0; transform: translateY(6px); } }
+  #empty { color: #888; font-size: 20px; padding: 0 28px 24px; }
+</style>
+</head>
+<body>
+<div class="state"><span class="dot" id="dot"></span><span id="state">Connecting</span></div>
+<div class="bar" aria-label="Subtitle settings">
+  <button id="smaller" title="Smaller text" aria-label="Smaller text">A-</button>
+  <button id="bigger" title="Larger text" aria-label="Larger text">A+</button>
+  <button id="orig" title="Show or hide the original sentence">Original</button>
+  <button id="full" title="Full screen">Full screen</button>
+</div>
+<p id="empty">Translations appear here. Start listening in the TalkAway window.</p>
+<div id="lines" aria-live="polite"></div>
+<script>
+// A plain window with the last two translations in large text, for watching news or a video.
+// Put it on a second screen or beside the video, or press Full screen.
+const $ = (id) => document.getElementById(id);
+let size = Number(localStorage.getItem("subs-size")) || 40;
+let showOrig = localStorage.getItem("subs-orig") !== "0";
+let entries = [];
+
+function apply() {
+  document.documentElement.style.setProperty("--size", `${size}px`);
+  document.body.classList.toggle("no-orig", !showOrig);
+  localStorage.setItem("subs-size", size);
+  localStorage.setItem("subs-orig", showOrig ? "1" : "0");
+}
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function render(fresh = false) {
+  const last = entries.filter((e) => e.translated).slice(-2);
+  $("empty").hidden = last.length > 0;
+  $("lines").replaceChildren(...last.map((e, i) => {
+    const d = document.createElement("div");
+    d.className = "line" + (i < last.length - 1 ? " old" : "");
+    if (i === last.length - 1 && fresh && !calm()) {  // the newest line arrives word by word
+      const parts = e.translated.split(/(?<=\s)/), step = Math.min(45, 500 / parts.length);
+      d.append(...parts.map((w, k) => {
+        const s = document.createElement("span");
+        s.className = "w";
+        s.textContent = w;
+        s.style.animationDelay = `${Math.round(k * step)}ms`;
+        return s;
+      }));
+    } else d.textContent = e.translated;
+    if (e.original && e.original !== e.translated) {
+      const o = document.createElement("span");
+      o.className = "orig";
+      o.textContent = e.original;
+      d.append(o);
+    }
+    return d;
+  }));
+}
+function setState(st) {
+  const words = { listening: "Listening", processing: "Translating", speaking: "Speaking", idle: "Not listening" };
+  $("state").textContent = words[st] || st;
+  $("dot").className = "dot" + (st === "listening" ? " on" : st === "processing" ? " busy" : "");
+}
+async function load() {
+  entries = await (await fetch("/api/transcript")).json();
+  const s = await (await fetch("/api/state")).json();
+  setState(s.live.listening ? s.live.state : "idle");
+  render();
+}
+function connect() {
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onopen = load;
+  ws.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    if (ev.type === "entry") { entries.push(ev); render(true); }
+    else if (ev.type === "cleared") { entries = []; render(); }
+    else if (ev.type === "state") setState(ev.state);
+    else if (ev.type === "panic") setState("idle");
+  };
+  const beat = setInterval(() => { if (ws.readyState === 1) ws.send("ping"); }, 20000);
+  ws.onclose = () => { clearInterval(beat); setState("Reconnecting"); setTimeout(connect, 1500); };
+}
+$("smaller").onclick = () => { size = Math.max(20, size - 4); apply(); };
+$("bigger").onclick = () => { size = Math.min(96, size + 4); apply(); };
+$("orig").onclick = () => { showOrig = !showOrig; apply(); };
+$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+apply();
+connect();
+</script>
+</body>
+</html>

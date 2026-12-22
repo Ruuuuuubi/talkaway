@@ -1,0 +1,168 @@
+"""Model choice, added models and safety of the links: no downloads, no models needed.
+
+Run: uv run python tests/test_models.py
+"""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import types
+
+_TMP = tempfile.mkdtemp(prefix="translator-test-")
+os.environ["XDG_CONFIG_HOME"] = _TMP
+os.environ["XDG_DATA_HOME"] = os.environ["LOCALAPPDATA"] = _TMP  # models go to a folder of their own
+
+import numpy as np  # noqa: E402
+
+from translator import custom, hardware, languages, models, paths, stt_fast  # noqa: E402
+from translator.config import AppConfig  # noqa: E402
+from translator.engine import Engine  # noqa: E402
+from translator.stt import Transcript  # noqa: E402
+from translator.stt_ort import ONNX_FILES  # noqa: E402
+
+fails = 0
+
+
+def check(name: str, ok: bool, detail="") -> None:
+    global fails
+    fails += not ok
+    print(f"[{'PASS' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail != "" else ""))
+
+
+def refused(fn, *a) -> str:
+    try:
+        fn(*a)
+    except custom.NotUsable as e:
+        return str(e)
+    return ""
+
+
+class _Whisper:
+    """Stands in for Whisper: always hears the last candidate."""
+    languages = set(languages.LANGUAGES)
+    device = "GPU"
+
+    def detect_between(self, audio, candidates):
+        return candidates[-1]
+
+    def transcribe(self, audio, language):
+        return Transcript("whisper", language, "GPU", 0.1, False)
+
+    def transcribe_between(self, audio, candidates):
+        return Transcript("whisper", candidates[-1], "GPU", 0.1, True)
+
+
+class _Fast:
+    repo, device, languages = hardware.NANO, "CPU", stt_fast.NANO_LANGUAGES
+
+    def transcribe(self, audio, language):
+        return Transcript("nano", language, "CPU", 0.1, False)
+
+
+def main() -> int:
+    # -- which model for which computer and languages
+    best = hardware.best_speech_model
+    check("graphics card, English and German: Nano beside Whisper", best("GPU", "en", "de") == hardware.NANO)
+    check("graphics card, a language Nano lacks: Whisper turbo", best("GPU", "en", "cs") == hardware.WHISPER_TURBO)
+    check("no card, English and German: Nano", best("CPU", "en", "de") == hardware.NANO)
+    check("no card, Czech and German: Parakeet", best("CPU", "cs", "de") == hardware.PARAKEET)
+    check("no card, one known language: a newer model", hardware.is_fast(best("CPU", "en", "hi")))
+    check("no card, neither known: Whisper", best("CPU", "hi", "sw") == hardware.WHISPER_SMALL)
+    check("other person on Auto", best("CPU", "en", None) == hardware.NANO)
+    known = set(languages.LANGUAGES)
+    check("language codes exist", stt_fast.NANO_LANGUAGES <= known and stt_fast.PARAKEET_LANGUAGES <= known)
+    tm = hardware.best_translation_model
+    check("translation model per computer", (tm("GPU", 32), tm("GPU", 8), tm("CPU", 32)) == ("1.3B", "600M", "600M"))
+    if sys.platform == "win32":  # which device a Windows computer gets, by its graphics
+        from translator import stt_ort
+
+        hardware._openvino_devices, stt_ort.directml_available = (lambda: {"CPU": "CPU"}), (lambda: True)
+        got = {}
+        for name, vendor, gb in (("Radeon RX", "AMD", 16.0), ("Radeon Graphics", "AMD", 0.5), ("GeForce", "NVIDIA", 8.0)):
+            hardware._windows_gpus = lambda: [{"name": name, "vendor": vendor, "vram_gb": gb}]
+            got[name] = hardware.probe("AUTO").device
+        check("small built-in graphics use the processor", got == {"Radeon RX": "GPU", "Radeon Graphics": "CPU", "GeForce": "GPU"}, got)
+        check("... but Options can still choose the graphics", hardware.probe("GPU").device == "GPU")
+    for backend in ("directml", "openvino", ""):
+        check(f"every model has its files ({backend or 'no card'})",
+              all(models.required_files(hardware.files_repo(r, d, backend)) for r in hardware.MODELS for d in ("GPU", "CPU")))
+
+    # -- the newer model writes its own languages, Whisper the rest
+    eng = Engine.__new__(Engine)
+    eng.stt, eng.fast, a = _Whisper(), _Fast(), np.zeros(16_000, np.float32)
+    check("known language: newer model", eng.transcribe(a, "de").text == "nano")
+    check("other language: Whisper", eng.transcribe(a, "hi").text == "whisper")
+    r = eng.transcribe_between(a, ["en", "de"])
+    check("pair: Whisper picks, newer model writes", (r.text, r.language, r.detected) == ("nano", "de", True))
+    check("mixed pair: Whisper writes its own", eng.transcribe_between(a, ["en", "hi"]).text == "whisper")
+    eng.fast = None
+    check("without a newer model", eng.transcribe_between(a, ["en", "de"]).text == "whisper")
+
+    # -- links
+    for link in ("https://huggingface.co/owner/name", "huggingface.co/owner/name/tree/main", " owner/name ",
+                 "https://hf.co/owner/name?x=1"):
+        check(f"link {link.strip()}", custom.parse(link) == "owner/name")
+    for link in ("https://example.com/owner/name", "owner", "", "../../etc", "a/../b", "owner/..",
+                 "https://huggingface.co/datasets/x", "file:///c:/x"):
+        check(f"refused link {link!r}", bool(refused(custom.parse, link)))
+
+    ov, ct2 = set(models._OV_FILES), {"model.bin", "config.json", "sentencepiece.bpe.model", "shared_vocabulary.json"}
+    check("formats", (custom.kind_of(ov), custom.kind_of(set(ONNX_FILES)), custom.kind_of(ct2),
+                      custom.kind_of({"model.safetensors"})) == ("whisper-ov", "whisper-onnx", "nllb", None))
+    check("only known files are fetched", "evil.py" not in custom.wanted_files("nllb", ct2 | {"evil.py", "x.pkl"}))
+
+    import huggingface_hub
+
+    hub: dict[str, set] = {"a/ov": ov | {"evil.py"}, "a/ct2": ct2, "a/raw": {"model.safetensors"}, "a/onnx": set(ONNX_FILES)}
+
+    class Api:
+        def model_info(self, repo, files_metadata=True):
+            files = [types.SimpleNamespace(rfilename=f, size=2**20) for f in sorted(hub[repo])]
+            return types.SimpleNamespace(siblings=files, card_data={"license": "mit"}, sha="abc")
+
+    huggingface_hub.HfApi = Api
+    e = custom.inspect("a/ov")
+    check("inspect", (e["kind"], e["licence"], e["mb"], "evil.py" in e["files"]) == ("whisper-ov", "mit", len(ov), False))
+    check("original format: says what to look for", "openvino" in refused(custom.inspect, "a/raw"))
+    check("graphics card version without a card", "graphics cards" in refused(custom.inspect, "a/onnx", "openvino"))
+    check("already in the list", "already" in refused(custom.inspect, hardware.WHISPER_TURBO))
+
+    # -- add, use, forget (the download is replaced by writing small files)
+    def fake_download(repo, progress=None):
+        d = models.local_dir(repo)
+        for f in models.required_files(repo):
+            (d / f).parent.mkdir(parents=True, exist_ok=True)
+            (d / f).write_text(content.get(f, "x"), encoding="utf-8")
+        return d
+
+    real, models.ensure = models.ensure, fake_download
+    cfg = AppConfig()
+    content = {"generation_config.json": '{"lang_to_id": {"<|en|>": 1, "<|de|>": 2}}'}
+    custom.add("a/ov", cfg)
+    check("added model is listed, remembered and stored apart", "a/ov" in hardware.MODELS
+          and AppConfig.load().custom_models[0]["repo"] == "a/ov" and models.is_downloaded("a/ov")
+          and models.local_dir("a/ov").parent == paths.MODELS_DIR and models.local_dir("a/ov").name == "custom--a--ov")
+    from translator import storage
+
+    freed = storage.delete("model:custom--a--ov", cfg, types.SimpleNamespace(whisper_model=None, device="CPU", gpu_backend=""))
+    check("deleting it takes it out of the list", freed > 0 and "a/ov" not in hardware.MODELS and not cfg.custom_models
+          and not models.CUSTOM)
+    content = {"shared_vocabulary.json": '["eng_Latn"]'}
+    custom.add("a/ct2", cfg)
+    check("translation model added", models.NLLB_MODELS.get("a/ct2") == "a/ct2")
+    custom.forget("a/ct2", cfg)
+    content = {"shared_vocabulary.json": '["__en__"]'}
+    check("wrong content is refused and removed", "NLLB" in refused(custom.add, "a/ct2", cfg)
+          and "a/ct2" not in models.NLLB_MODELS and not (paths.MODELS_DIR / "custom--a--ct2").exists())
+    models.ensure = real
+    cfg.custom_models = [{"repo": "../../x/y", "kind": "nllb", "files": []}, "junk", {"repo": "a/b"}]
+    custom.register_all(cfg)
+    check("damaged settings are ignored", not models.CUSTOM)
+
+    print("ALL PASSED" if not fails else f"{fails} FAILED")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

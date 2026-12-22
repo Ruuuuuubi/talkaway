@@ -1,0 +1,633 @@
+{
+ "schema": 1,
+ "repo": "rhasspy/piper-voices",
+ "built_from": "voices.json fetched 2026-12-18",
+ "gender_source_legend": {
+  "model_card": "The voice's MODEL_CARD states the speaker gender.",
+  "dataset": "The training dataset is documented as one speaker of this gender. Not confirmed by listening.",
+  "voice_name": "Inferred from the voice name. Not confirmed by listening.",
+  "guess": "Weak inference. Preview before relying on it.",
+  "not_known": "Gender unknown. Used when no gendered voice exists for the language."
+ },
+ "languages": {
+  "af_ZA": {
+   "name": "Afrikaans (South Africa)",
+   "unknown_gender": {
+    "voice": "af_ZA-google-medium",
+    "onnx": "af/af_ZA/google/medium/af_ZA-google-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "ar_JO": {
+   "name": "Arabic (Jordan)",
+   "male": {
+    "voice": "ar_JO-clartts-medium",
+    "onnx": "ar/ar_JO/clartts/medium/ar_JO-clartts-medium.onnx",
+    "gender_source": "model_card"
+   }
+  },
+  "bg_BG": {
+   "name": "Bulgarian (Bulgaria)",
+   "male": {
+    "voice": "bg_BG-dimitar-medium",
+    "onnx": "bg/bg_BG/dimitar/medium/bg_BG-dimitar-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "bn_BD": {
+   "name": "Bengali (Bangladesh)",
+   "unknown_gender": {
+    "voice": "bn_BD-google-medium",
+    "onnx": "bn/bn_BD/google/medium/bn_BD-google-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "ca_ES": {
+   "name": "Catalan (Spain)",
+   "female": {
+    "voice": "ca_ES-upc_ona-medium",
+    "onnx": "ca/ca_ES/upc_ona/medium/ca_ES-upc_ona-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "ca_ES-upc_pau-x_low",
+    "onnx": "ca/ca_ES/upc_pau/x_low/ca_ES-upc_pau-x_low.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "cs_CZ": {
+   "name": "Czech (Czech Republic)",
+   "female": {
+    "voice": "cs_CZ-kasandra-medium",
+    "onnx": "cs/cs_CZ/kasandra/medium/cs_CZ-kasandra-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "cs_CZ-jirka-medium",
+    "onnx": "cs/cs_CZ/jirka/medium/cs_CZ-jirka-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "cy_GB": {
+   "name": "Welsh (Great Britain)",
+   "male": {
+    "voice": "cy_GB-gwryw_gogleddol-medium",
+    "onnx": "cy/cy_GB/gwryw_gogleddol/medium/cy_GB-gwryw_gogleddol-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "unknown_gender": {
+    "voice": "cy_GB-bu_tts-medium",
+    "onnx": "cy/cy_GB/bu_tts/medium/cy_GB-bu_tts-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "da_DK": {
+   "name": "Danish (Denmark)",
+   "unknown_gender": {
+    "voice": "da_DK-talesyntese-medium",
+    "onnx": "da/da_DK/talesyntese/medium/da_DK-talesyntese-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "de_DE": {
+   "name": "German (Germany)",
+   "female": {
+    "voice": "de_DE-kerstin-medium",
+    "onnx": "de/de_DE/kerstin/medium/de_DE-kerstin-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "de_DE-thorsten-high",
+    "onnx": "de/de_DE/thorsten/high/de_DE-thorsten-high.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "el_GR": {
+   "name": "Greek (Greece)",
+   "female": {
+    "voice": "el_GR-rapunzelina-medium",
+    "onnx": "el/el_GR/rapunzelina/medium/el_GR-rapunzelina-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "en_GB": {
+   "name": "English (Great Britain)",
+   "female": {
+    "voice": "en_GB-cori-high",
+    "onnx": "en/en_GB/cori/high/en_GB-cori-high.onnx",
+    "gender_source": "model_card"
+   },
+   "male": {
+    "voice": "en_GB-northern_english_male-medium",
+    "onnx": "en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "en_US": {
+   "name": "English (United States)",
+   "female": {
+    "voice": "en_US-ljspeech-high",
+    "onnx": "en/en_US/ljspeech/high/en_US-ljspeech-high.onnx",
+    "gender_source": "model_card"
+   },
+   "male": {
+    "voice": "en_US-bryce-medium",
+    "onnx": "en/en_US/bryce/medium/en_US-bryce-medium.onnx",
+    "gender_source": "model_card"
+   }
+  },
+  "es_AR": {
+   "name": "Spanish (Argentina)",
+   "female": {
+    "voice": "es_AR-daniela-high",
+    "onnx": "es/es_AR/daniela/high/es_AR-daniela-high.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "es_ES": {
+   "name": "Spanish (Spain)",
+   "female": {
+    "voice": "es_ES-sharvard-medium",
+    "onnx": "es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx",
+    "gender_source": "model_card",
+    "speaker": 1
+   },
+   "male": {
+    "voice": "es_ES-sharvard-medium",
+    "onnx": "es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx",
+    "gender_source": "model_card",
+    "speaker": 0
+   }
+  },
+  "es_MX": {
+   "name": "Spanish (Mexico)",
+   "male": {
+    "voice": "es_MX-claude-high",
+    "onnx": "es/es_MX/claude/high/es_MX-claude-high.onnx",
+    "gender_source": "guess"
+   }
+  },
+  "et_EE": {
+   "name": "Estonian (Estonia)",
+   "unknown_gender": {
+    "voice": "et_EE-news-medium",
+    "onnx": "et/et_EE/news/medium/et_EE-news-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "eu_ES": {
+   "name": "Basque (Spain)",
+   "female": {
+    "voice": "eu_ES-maider-medium",
+    "onnx": "eu/eu_ES/maider/medium/eu_ES-maider-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "eu_ES-antton-medium",
+    "onnx": "eu/eu_ES/antton/medium/eu_ES-antton-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "fa_IR": {
+   "name": "Farsi (Iran)",
+   "male": {
+    "voice": "fa_IR-gyro-medium",
+    "onnx": "fa/fa_IR/gyro/medium/fa_IR-gyro-medium.onnx",
+    "gender_source": "model_card"
+   }
+  },
+  "fi_FI": {
+   "name": "Finnish (Finland)",
+   "male": {
+    "voice": "fi_FI-harri-medium",
+    "onnx": "fi/fi_FI/harri/medium/fi_FI-harri-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "fr_FR": {
+   "name": "French (France)",
+   "female": {
+    "voice": "fr_FR-siwis-medium",
+    "onnx": "fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx",
+    "gender_source": "dataset"
+   },
+   "male": {
+    "voice": "fr_FR-tom-medium",
+    "onnx": "fr/fr_FR/tom/medium/fr_FR-tom-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "gu_IN": {
+   "name": "Gujarati (India)",
+   "unknown_gender": {
+    "voice": "gu_IN-google-medium",
+    "onnx": "gu/gu_IN/google/medium/gu_IN-google-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "he_IL": {
+   "name": "Hebrew (Israel)",
+   "male": {
+    "voice": "he_IL-saspeech-medium",
+    "onnx": "he/he_IL/saspeech/medium/he_IL-saspeech-medium.onnx",
+    "gender_source": "dataset"
+   }
+  },
+  "hi_IN": {
+   "name": "Hindi (India)",
+   "female": {
+    "voice": "hi_IN-priyamvada-medium",
+    "onnx": "hi/hi_IN/priyamvada/medium/hi_IN-priyamvada-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "hi_IN-rohan-medium",
+    "onnx": "hi/hi_IN/rohan/medium/hi_IN-rohan-medium.onnx",
+    "gender_source": "model_card"
+   }
+  },
+  "hu_HU": {
+   "name": "Hungarian (Hungary)",
+   "female": {
+    "voice": "hu_HU-anna-medium",
+    "onnx": "hu/hu_HU/anna/medium/hu_HU-anna-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "hu_HU-imre-medium",
+    "onnx": "hu/hu_HU/imre/medium/hu_HU-imre-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "hy_AM": {
+   "name": "Armenian (Armenia)",
+   "male": {
+    "voice": "hy_AM-gor-medium",
+    "onnx": "hy/hy_AM/gor/medium/hy_AM-gor-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "id_ID": {
+   "name": "Indonesian (Indonesia)",
+   "unknown_gender": {
+    "voice": "id_ID-news_tts-medium",
+    "onnx": "id/id_ID/news_tts/medium/id_ID-news_tts-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "is_IS": {
+   "name": "Icelandic (Iceland)",
+   "female": {
+    "voice": "is_IS-salka-medium",
+    "onnx": "is/is_IS/salka/medium/is_IS-salka-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "is_IS-steinn-medium",
+    "onnx": "is/is_IS/steinn/medium/is_IS-steinn-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "it_IT": {
+   "name": "Italian (Italy)",
+   "female": {
+    "voice": "it_IT-paola-medium",
+    "onnx": "it/it_IT/paola/medium/it_IT-paola-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "it_IT-riccardo-x_low",
+    "onnx": "it/it_IT/riccardo/x_low/it_IT-riccardo-x_low.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "ja_JP": {
+   "name": "Japanese (Japan)",
+   "unknown_gender": {
+    "voice": "ja_JP-kokoro-medium",
+    "onnx": "ja/ja_JP/kokoro/medium/ja_JP-kokoro-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "ka_GE": {
+   "name": "Georgian (Georgia)",
+   "female": {
+    "voice": "ka_GE-natia-medium",
+    "onnx": "ka/ka_GE/natia/medium/ka_GE-natia-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "kk_KZ": {
+   "name": "Kazakh (Kazakhstan)",
+   "unknown_gender": {
+    "voice": "kk_KZ-issai-high",
+    "onnx": "kk/kk_KZ/issai/high/kk_KZ-issai-high.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "kn_IN": {
+   "name": "Kannada (India)",
+   "unknown_gender": {
+    "voice": "kn_IN-google-medium",
+    "onnx": "kn/kn_IN/google/medium/kn_IN-google-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "ko_KR": {
+   "name": "Korean (South Korea)",
+   "female": {
+    "voice": "ko_KR-kss-medium",
+    "onnx": "ko/ko_KR/kss/medium/ko_KR-kss-medium.onnx",
+    "gender_source": "dataset"
+   }
+  },
+  "ku_TR": {
+   "name": "Kurmanji Kurdish (Turkey)",
+   "unknown_gender": {
+    "voice": "ku_TR-berfin_renas-medium",
+    "onnx": "ku/ku_TR/berfin_renas/medium/ku_TR-berfin_renas-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "lb_LU": {
+   "name": "Luxembourgish (Luxembourg)",
+   "female": {
+    "voice": "lb_LU-marylux-medium",
+    "onnx": "lb/lb_LU/marylux/medium/lb_LU-marylux-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "lt_LT": {
+   "name": "Lithuanian (Lithuania)",
+   "female": {
+    "voice": "lt_LT-ingute-medium",
+    "onnx": "lt/lt_LT/ingute/medium/lt_LT-ingute-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "lv_LV": {
+   "name": "Latvian (Latvia)",
+   "male": {
+    "voice": "lv_LV-aivars-medium",
+    "onnx": "lv/lv_LV/aivars/medium/lv_LV-aivars-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "ml_IN": {
+   "name": "Malayalam (India)",
+   "female": {
+    "voice": "ml_IN-meera-medium",
+    "onnx": "ml/ml_IN/meera/medium/ml_IN-meera-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "ml_IN-arjun-medium",
+    "onnx": "ml/ml_IN/arjun/medium/ml_IN-arjun-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "mr_IN": {
+   "name": "Marathi (India)",
+   "unknown_gender": {
+    "voice": "mr_IN-google-medium",
+    "onnx": "mr/mr_IN/google/medium/mr_IN-google-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "ne_NP": {
+   "name": "Nepali (Nepal)",
+   "unknown_gender": {
+    "voice": "ne_NP-google-medium",
+    "onnx": "ne/ne_NP/google/medium/ne_NP-google-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "nl_BE": {
+   "name": "Dutch (Belgium)",
+   "female": {
+    "voice": "nl_BE-nathalie-medium",
+    "onnx": "nl/nl_BE/nathalie/medium/nl_BE-nathalie-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "nl_BE-flemishguy-medium",
+    "onnx": "nl/nl_BE/flemishguy/medium/nl_BE-flemishguy-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "nl_NL": {
+   "name": "Dutch (Netherlands)",
+   "male": {
+    "voice": "nl_NL-pim-medium",
+    "onnx": "nl/nl_NL/pim/medium/nl_NL-pim-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "no_NO": {
+   "name": "Norwegian (Norway)",
+   "unknown_gender": {
+    "voice": "no_NO-talesyntese-medium",
+    "onnx": "no/no_NO/talesyntese/medium/no_NO-talesyntese-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "pl_PL": {
+   "name": "Polish (Poland)",
+   "female": {
+    "voice": "pl_PL-gosia-medium",
+    "onnx": "pl/pl_PL/gosia/medium/pl_PL-gosia-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "pl_PL-darkman-medium",
+    "onnx": "pl/pl_PL/darkman/medium/pl_PL-darkman-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "pt_BR": {
+   "name": "Portuguese (Brazil)",
+   "male": {
+    "voice": "pt_BR-faber-medium",
+    "onnx": "pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "pt_PT": {
+   "name": "Portuguese (Portugal)",
+   "male": {
+    "voice": "pt_PT-tugão-medium",
+    "onnx": "pt/pt_PT/tugão/medium/pt_PT-tugão-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "ro_RO": {
+   "name": "Romanian (Romania)",
+   "male": {
+    "voice": "ro_RO-mihai-medium",
+    "onnx": "ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "ru_RU": {
+   "name": "Russian (Russia)",
+   "female": {
+    "voice": "ru_RU-irina-medium",
+    "onnx": "ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "ru_RU-dmitri-medium",
+    "onnx": "ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "si_LK": {
+   "name": "Sinhala (Sri Lanka)",
+   "unknown_gender": {
+    "voice": "si_LK-google-medium",
+    "onnx": "si/si_LK/google/medium/si_LK-google-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "sk_SK": {
+   "name": "Slovak (Slovakia)",
+   "female": {
+    "voice": "sk_SK-lili-medium",
+    "onnx": "sk/sk_SK/lili/medium/sk_SK-lili-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "sl_SI": {
+   "name": "Slovenian (Slovenia)",
+   "male": {
+    "voice": "sl_SI-artur-medium",
+    "onnx": "sl/sl_SI/artur/medium/sl_SI-artur-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "sq_AL": {
+   "name": "Albanian (Albania)",
+   "male": {
+    "voice": "sq_AL-edon-medium",
+    "onnx": "sq/sq_AL/edon/medium/sq_AL-edon-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "sr_RS": {
+   "name": "Serbian (Serbia)",
+   "unknown_gender": {
+    "voice": "sr_RS-serbski_institut-medium",
+    "onnx": "sr/sr_RS/serbski_institut/medium/sr_RS-serbski_institut-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "sv_SE": {
+   "name": "Swedish (Sweden)",
+   "female": {
+    "voice": "sv_SE-alma-medium",
+    "onnx": "sv/sv_SE/alma/medium/sv_SE-alma-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "unknown_gender": {
+    "voice": "sv_SE-nst-medium",
+    "onnx": "sv/sv_SE/nst/medium/sv_SE-nst-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "sw_CD": {
+   "name": "Swahili (Democratic Republic of the Congo)",
+   "unknown_gender": {
+    "voice": "sw_CD-lanfrica-medium",
+    "onnx": "sw/sw_CD/lanfrica/medium/sw_CD-lanfrica-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "ta_IN": {
+   "name": "Tamil (India)",
+   "unknown_gender": {
+    "voice": "ta_IN-google-medium",
+    "onnx": "ta/ta_IN/google/medium/ta_IN-google-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "te_IN": {
+   "name": "Telugu (India)",
+   "female": {
+    "voice": "te_IN-maya-medium",
+    "onnx": "te/te_IN/maya/medium/te_IN-maya-medium.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "te_IN-venkatesh-medium",
+    "onnx": "te/te_IN/venkatesh/medium/te_IN-venkatesh-medium.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "th_TH": {
+   "name": "Thai (Thailand)",
+   "unknown_gender": {
+    "voice": "th_TH-tsync2-medium",
+    "onnx": "th/th_TH/tsync2/medium/th_TH-tsync2-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "tr_TR": {
+   "name": "Turkish (Turkey)",
+   "unknown_gender": {
+    "voice": "tr_TR-dfki-medium",
+    "onnx": "tr/tr_TR/dfki/medium/tr_TR-dfki-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "uk_UA": {
+   "name": "Ukrainian (Ukraine)",
+   "female": {
+    "voice": "uk_UA-tetiana-high",
+    "onnx": "uk/uk_UA/tetiana/high/uk_UA-tetiana-high.onnx",
+    "gender_source": "voice_name"
+   },
+   "male": {
+    "voice": "uk_UA-mykyta-high",
+    "onnx": "uk/uk_UA/mykyta/high/uk_UA-mykyta-high.onnx",
+    "gender_source": "voice_name"
+   }
+  },
+  "ur_PK": {
+   "name": "Urdu (Pakistan)",
+   "female": {
+    "voice": "ur_PK-aegis_female-medium",
+    "onnx": "ur/ur_PK/aegis_female/medium/ur_PK-aegis_female-medium.onnx",
+    "gender_source": "model_card"
+   },
+   "male": {
+    "voice": "ur_PK-fasih-medium",
+    "onnx": "ur/ur_PK/fasih/medium/ur_PK-fasih-medium.onnx",
+    "gender_source": "model_card"
+   }
+  },
+  "uz_UZ": {
+   "name": "Uzbek (Uzbekistan)",
+   "unknown_gender": {
+    "voice": "uz_UZ-cv30fd02-medium",
+    "onnx": "uz/uz_UZ/cv30fd02/medium/uz_UZ-cv30fd02-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "vi_VN": {
+   "name": "Vietnamese (Vietnam)",
+   "unknown_gender": {
+    "voice": "vi_VN-vais1000-medium",
+    "onnx": "vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx",
+    "gender_source": "not_known"
+   }
+  },
+  "zh_CN": {
+   "name": "Chinese (China)",
+   "female": {
+    "voice": "zh_CN-huayan-medium",
+    "onnx": "zh/zh_CN/huayan/medium/zh_CN-huayan-medium.onnx",
+    "gender_source": "dataset"
+   }
+  }
+ }
+}

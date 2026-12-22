@@ -1,0 +1,24 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+# Models, voices, recordings and settings live outside the project (XDG folders),
+# but never commit them if someone copies them in by hand:
+*.onnx
+*.bin
+*.wav
+*.mp3
+models/
+voices/
+recordings/
+config.json
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
