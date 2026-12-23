@@ -1,7 +1,7 @@
 """First-run hardware probe: which device runs each step, which models fit, and is audio usable.
 
 Speech recognition backends:
-  OpenVINO   Intel CPU/GPU/NPU (Linux and Windows), and any x86 CPU
+  OpenVINO   Intel CPU/GPU/NPU (Linux and Windows), and any other processor, also in a Mac
   DirectML   any DirectX 12 GPU on Windows: AMD, NVIDIA, Intel (stt_ort.py)
 
 States (from the spec):
@@ -130,11 +130,11 @@ class HardwareReport:
     pipewire_server: str = ""
     pipewire_missing: list[str] = field(default_factory=list)
     tailscale_installed: bool = False
-    os: str = ""  # "windows" | "linux"
+    os: str = ""  # "windows" | "linux" | "mac"
     gpu_backend: str = ""  # "openvino" | "directml" | "" (no usable GPU)
     gpus: list[dict] = field(default_factory=list)  # [{"name", "vendor", "vram_gb"}]
     ram_gb: float = 0.0
-    audio: str = ""  # "PipeWire" | "Windows audio" | ""
+    audio: str = ""  # "PipeWire" | "Windows audio" | "Mac audio" | "Linux audio" | ""
     translation_devices: list[str] = field(default_factory=lambda: ["CPU"])  # "CUDA" with an NVIDIA GPU
     recommendations: list[str] = field(default_factory=list)  # plain sentences for the setup screen
     fixes: list[str] = field(default_factory=list)  # shell lines or URLs, shown with Copy buttons
@@ -315,8 +315,7 @@ def _recommend(r: HardwareReport) -> None:
     if "CUDA" in r.translation_devices:
         r.recommendations.append("Translation: NVIDIA GPU (CUDA) is available; the CPU is also fine.")
     else:
-        r.recommendations.append("Translation and voices: CPU. They are quick there, and this GPU "
-                                 "type cannot run them on Windows.")
+        r.recommendations.append("Translation and voices: the processor. They are quick there.")
     if r.ram_gb and r.ram_gb < 8:
         r.recommendations.append(f"Only {r.ram_gb:g} GB of memory: keep the standard translation model.")
 
@@ -325,8 +324,13 @@ def probe(override: str = "AUTO") -> HardwareReport:
     """Run the probe. `override` is the Settings compute-device choice: AUTO | NPU | GPU | CPU."""
     if sys.platform == "win32":
         return probe_windows(override)
+    if sys.platform == "darwin":
+        return probe_mac()
+    from .audio_in import use_pipewire
+
     r = _probe_linux(override)
-    r.os, r.ram_gb, r.audio = "linux", _ram_gb(), "PipeWire" if r.pipewire_ok else ""
+    r.os, r.ram_gb = "linux", _ram_gb()
+    r.audio = "PipeWire" if use_pipewire() else _port_audio(r.notes, "Linux audio")
     r.gpu_backend = "openvino" if "GPU" in r.devices else ""
     if "GPU" in r.devices:
         r.gpus = [{"name": r.devices["GPU"], "vendor": "Intel", "vram_gb": 0.0}]
@@ -338,8 +342,29 @@ def probe(override: str = "AUTO") -> HardwareReport:
 
 def _recommend_linux(r: HardwareReport) -> None:
     # Intel laptop rules measured 2026-12-19 (README); only the advice text is added here.
+    if r.device != "GPU":
+        return _recommend(r)
     r.recommendations.append(f"Speech recognition: {r.device}, {MODELS.get(r.whisper_model, {}).get('label', r.whisper_model)}.")
     r.recommendations.append("Translation and voices: CPU.")
+
+
+def probe_mac() -> HardwareReport:
+    """Mac with an Apple chip: every step runs on the processor. None of the packages the app uses
+    can run these models on Apple's graphics."""
+    t0 = time.perf_counter()
+    notes: list[str] = []
+    try:
+        chip = subprocess.run(["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True,
+                              timeout=3).stdout.strip()
+    except (subprocess.SubprocessError, OSError):
+        chip = ""
+    r = HardwareReport(
+        state="D", label="CPU Fallback", device="CPU", whisper_model=default_model("CPU"),
+        devices={"CPU": chip or "CPU"}, tailscale_installed=bool(_find_tailscale()), notes=notes, os="mac",
+        ram_gb=_ram_gb(), audio=_port_audio(notes, "Mac audio"))
+    _recommend(r)
+    r.probe_seconds = round(time.perf_counter() - t0, 3)
+    return r
 
 
 def probe_windows(override: str = "AUTO") -> HardwareReport:
@@ -391,7 +416,7 @@ def probe_windows(override: str = "AUTO") -> HardwareReport:
         state=state, label={"NPU": "NPU Active", "GPU": "GPU Active", "CPU": "CPU Fallback"}[device],
         device=device, whisper_model=default_model(device), devices=devices,
         tailscale_installed=bool(_find_tailscale()), fixes=fixes, notes=notes,
-        os="windows", gpu_backend=backend, gpus=gpus, ram_gb=_ram_gb(), audio=_windows_audio(notes),
+        os="windows", gpu_backend=backend, gpus=gpus, ram_gb=_ram_gb(), audio=_port_audio(notes, "Windows audio"),
         translation_devices=["CPU", "CUDA"] if (top and top["vendor"] == "NVIDIA" and _cuda_devices()) else ["CPU"],
     )
     _recommend(r)
@@ -399,16 +424,27 @@ def probe_windows(override: str = "AUTO") -> HardwareReport:
     return r
 
 
-def _windows_audio(notes: list[str]) -> str:
+def _port_audio(notes: list[str], label: str) -> str:
     try:
         import sounddevice as sd
 
         sd.query_devices(kind="input")
         sd.query_devices(kind="output")
-        return "Windows audio"
+        return label
     except Exception as e:  # noqa: BLE001 - no microphone or no speakers
         notes.append(f"No microphone or speakers found ({e}). Phone mode and typing still work.")
         return ""
+
+
+def _intel_graphics() -> bool:
+    """True if a graphics device in this Linux computer is from Intel (PCI vendor 8086)."""
+    for f in glob.glob("/sys/class/drm/renderD*/device/vendor"):
+        try:
+            if Path(f).read_text().strip() == "0x8086":
+                return True
+        except OSError:
+            pass
+    return False
 
 
 def _probe_linux(override: str = "AUTO") -> HardwareReport:
@@ -456,7 +492,7 @@ def _probe_linux(override: str = "AUTO") -> HardwareReport:
     else:
         state, device = "D", "CPU"
 
-    if "GPU" not in devices and glob.glob("/dev/dri/renderD*") and not gpu_userspace:
+    if "GPU" not in devices and _intel_graphics() and not gpu_userspace:
         notes.append("An Intel GPU is present, but its compute runtime is not installed.")
         if "fedora" in distro:
             fixes.append("sudo dnf install intel-compute-runtime intel-level-zero")
@@ -477,8 +513,6 @@ def _probe_linux(override: str = "AUTO") -> HardwareReport:
     label = {"NPU": "NPU Active", "GPU": "GPU Active", "CPU": "CPU Fallback"}[device]
 
     pw_ok, pw_server, pw_missing = _pipewire()
-    if not pw_ok:
-        notes.append("PipeWire tools not found: Call Mode will be unavailable.")
 
     return HardwareReport(
         state=state,

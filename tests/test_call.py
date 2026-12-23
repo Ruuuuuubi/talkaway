@@ -10,6 +10,7 @@ Run: uv run python tests/test_call.py
 """
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
@@ -29,6 +30,7 @@ from translator.stt import resample  # noqa: E402
 from translator.transcript import Transcript  # noqa: E402
 
 RATE = 16_000
+GAP = 25.0 if os.environ.get("TALKAWAY_TEST_SLOW") else 7.0  # longer pauses on a small test computer
 SCRIPTS: dict[str, list[np.ndarray]] = {}
 
 
@@ -48,9 +50,10 @@ class FakeCapture:
     def _run(self):
         stream = np.concatenate(SCRIPTS[self.name])
         rng = np.random.default_rng(len(self.name))
+        t0 = time.monotonic()
         for pos in range(0, len(stream) - 512, 512):
             self.on_audio(stream[pos:pos + 512] + rng.normal(0, 0.002, 512).astype(np.float32))
-            time.sleep(512 / RATE)
+            time.sleep(max(0.0, t0 + (pos + 512) / RATE - time.monotonic()))  # exact time, like a real device
 
 
 class FakeDone:
@@ -143,8 +146,8 @@ def main() -> int:
             break
     # The user speaks first; the other person answers later, so their sentence is still inside the
     # last 10 seconds when "Again" is tested.
-    SCRIPTS["mic"] = [sil(0.5), en, sil(7.0 + len(fr) / RATE + 2.0)]
-    SCRIPTS["them"] = [sil(0.5 + len(en) / RATE + 7.0), fr, sil(2.0)]
+    SCRIPTS["mic"] = [sil(0.5), en, sil(GAP + len(fr) / RATE + 2.0)]
+    SCRIPTS["them"] = [sil(0.5 + len(en) / RATE + GAP), fr, sil(2.0)]
     live.start()
     t = time.monotonic()
     total = max(sum(len(x) for x in v) for v in SCRIPTS.values()) / RATE

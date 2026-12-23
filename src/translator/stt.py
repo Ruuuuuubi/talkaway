@@ -157,11 +157,12 @@ def looks_hallucinated(text: str) -> bool:
 
 
 def _as_input(audio: np.ndarray) -> list[float] | np.ndarray:
+    """Mono float32 in [-1, 1]. Only whole numbers (int16) are scaled down. A float a little above 1.0
+    is a loud voice and is clipped: dividing it made the sentence silent, and Whisper then wrote
+    "Thank you." (found 2026-12-23)."""
+    whole = np.issubdtype(np.asarray(audio).dtype, np.integer)
     a = np.asarray(audio, dtype=np.float32).reshape(-1)
-    peak = float(np.max(np.abs(a))) if a.size else 0.0
-    if peak > 1.0:  # int16 range passed by mistake
-        a = a / 32768.0
-    return a
+    return a / 32768.0 if whole else np.clip(a, -1.0, 1.0)
 
 
 def resample(audio: np.ndarray, src_rate: int, dst_rate: int = SAMPLE_RATE) -> np.ndarray:

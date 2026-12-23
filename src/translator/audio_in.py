@@ -1,14 +1,16 @@
 """Microphone capture (16 kHz mono float32 blocks), in the background.
 
-Linux: PipeWire's pw-cat (tested on Fedora). Windows, or Linux without pw-cat: PortAudio
+Linux: PipeWire's pw-cat, if it is new enough. Everywhere else: PortAudio
 through the sounddevice package. Both deliver the same 512-sample blocks to `on_audio`.
 """
 from __future__ import annotations
 
+import functools
 import shutil
 import subprocess
 import sys
 import threading
+import time
 from typing import Callable
 
 import numpy as np
@@ -17,8 +19,18 @@ SAMPLE_RATE = 16_000
 BLOCK = 512  # samples per callback = 32 ms
 
 
+@functools.lru_cache(maxsize=1)
 def use_pipewire() -> bool:
-    return sys.platform != "win32" and shutil.which("pw-cat") is not None
+    """True if this Linux computer has a pw-cat that knows --raw. The one in Ubuntu 24.04 (PipeWire
+    1.0.5) does not: it stopped at once and the app heard nothing (found 2026-12-23)."""
+    exe = shutil.which("pw-cat") if sys.platform.startswith("linux") else None
+    if not exe:
+        return False
+    try:
+        r = subprocess.run([exe, "--help"], capture_output=True, text=True, timeout=5)
+    except (subprocess.SubprocessError, OSError):
+        return False
+    return "--raw" in r.stdout + r.stderr
 
 
 class MicCapture:
@@ -60,6 +72,10 @@ class _PipeWireMic:
             cmd.append(f"--target={self.target}")
         cmd.append("-")
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+        if self._thread is None:  # the first time: a recorder that stops at once must not pass for silence
+            time.sleep(0.2)
+            if proc.poll() is not None:
+                raise RuntimeError(f"pw-cat stopped at once (exit code {proc.returncode})")
         stop = threading.Event()
         self._proc, self._stop = proc, stop
         # Each recording gets its own reader thread bound to its own process, so a restart

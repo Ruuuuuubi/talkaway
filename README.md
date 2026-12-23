@@ -46,7 +46,7 @@ large European languages work best.
 
 ## What do I need?
 
-A Windows or Linux computer with 8 GB of memory and 2 to 5 GB of free disk space. **A graphics card is not needed.**
+A Windows, Mac or Linux computer with 8 GB of memory and 2 to 5 GB of free disk space. **A graphics card is not needed.**
 The app picks suitable models for your computer:
 
 | Your computer | What it uses | A spoken sentence takes |
@@ -54,6 +54,9 @@ The app picks suitable models for your computer:
 | No graphics card, or a small built-in one | Cohere Nano or Parakeet, with a small Whisper; NLLB 600M | about 1 to 2 s |
 | A graphics card (AMD, NVIDIA or Intel) | Cohere Nano with Whisper turbo; NLLB 1.3B | about 1 to 2 s |
 | Best quality, if you can wait | Whisper large-v3; NLLB 1.3B | about 4 to 5 s |
+
+A Mac always works like the first row: about 2 s on a small test Mac (M2 Pro, shared). So does Linux with an AMD or
+NVIDIA card, because only Intel graphics help there.
 
 Found a better model? You can paste its link in the app. See **[which models were tested](docs/MODELS.md)** first, with
 the results and the ones that did not make it.
@@ -68,27 +71,41 @@ the results and the ones that did not make it.
 3. Start **TalkAway** and choose your languages. It downloads its models once (1.5 to 4.5 GB), and then works
    without the internet.
 
+### Mac and Linux
+
+1. Open the **Terminal** app, paste this line and press Enter. It takes a few minutes and adds **TalkAway** to your
+   apps:
+
+   ```bash
+   curl -LsSf https://raw.githubusercontent.com/Ruuuuuubi/talkaway/main/install.sh | sh
+   ```
+
+2. Open **TalkAway** (Mac: press Cmd + Space and type its name; Linux: look in the app menu) and choose your
+   languages. It downloads its models once (1.5 to 4.5 GB), and then works without the internet.
+3. On a Mac, allow the microphone when it asks. If TalkAway hears nothing later, switch it on under **System Settings ->
+   Privacy & Security -> Microphone**.
+
+A Mac needs an Apple chip (M1 or newer) and macOS 14 or newer.
+
 <details>
-<summary>Linux</summary>
+<summary>What does that line do?</summary>
 
-```bash
-pip3 install --user uv
-git clone https://github.com/Ruuuuuubi/talkaway.git
-cd talkaway
-uv sync
-uv run talkaway                # opens http://127.0.0.1:7860
-```
+It runs [install.sh](install.sh), which you can read first. The script puts the app in the folder `TalkAway` in your home
+folder. It needs no administrator rights. Only if your Linux computer misses the sound package PortAudio, it asks to
+install that. Run the same line again to update.
 
-Sound uses PipeWire. For Intel graphics and NPU drivers, see
-[the technical notes](docs/TECHNICAL.md#intel-npu-and-gpu-on-linux-fedora).
+If Linux says that `curl` is not found, use `wget -qO-` in place of `curl -LsSf`.
 </details>
 
 <details>
 <summary>Remove it again</summary>
 
-Switch off **Options -> Start with the computer** if you used it. Then delete the project folder, the two TalkAway
-shortcuts, and `%LOCALAPPDATA%\talkaway` (Windows) or the folders listed under
-[Where files go](docs/TECHNICAL.md#where-files-go) (Linux).
+Switch off **Options -> Start with the computer** if you used it, and quit TalkAway. Then delete:
+
+- **Windows:** the project folder, the two TalkAway shortcuts, and `%LOCALAPPDATA%\talkaway`.
+- **Mac:** in your home folder, `TalkAway`, `Applications/TalkAway` and `Library/Application Support/talkaway`.
+- **Linux:** in your home folder, `TalkAway`, `.config/talkaway`, `.local/share/talkaway`, `.cache/talkaway` and
+  `.local/share/applications/talkaway.desktop`.
 </details>
 
 ## How to use it
@@ -109,6 +126,8 @@ your own devices privately. You do not have to change your router.
 1. Install Tailscale on the computer and the phone, and log in with the same account.
 2. In the translator, open **Options -> Phone** and follow the steps. Each one shows when it is done.
 3. Open the address it shows on your phone, and tap the big button.
+
+On Linux, run `sudo tailscale set --operator=$USER` once, so that TalkAway can open the phone connection.
 
 The computer must be switched on and awake. **Options -> Start with the computer** keeps the translator ready.
 </details>

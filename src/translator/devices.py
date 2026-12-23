@@ -20,6 +20,7 @@ VIRTUAL_CABLES = (
     ("CABLE Input", "CABLE Output"),  # VB-CABLE
     ("VoiceMeeter Input", "VoiceMeeter Output"),
     ("Steam Streaming Microphone", "Steam Streaming Microphone"),  # installed with Steam
+    ("BlackHole", "BlackHole"),  # Mac
 )
 
 

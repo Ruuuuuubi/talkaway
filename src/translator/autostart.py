@@ -2,12 +2,13 @@
 
 Windows: a value under HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run, the same place
 Task Manager's "Startup apps" lists and can switch off. Linux: an XDG autostart .desktop file.
+Mac: a file in ~/Library/LaunchAgents that opens the TalkAway app made by install.sh. It opens the
+app, not the program inside, because macOS gives the microphone permission to the app.
 Only the current user is affected; no administrator rights are needed.
 """
 from __future__ import annotations
 
 import os
-import shlex
 import sys
 from pathlib import Path
 
@@ -15,6 +16,9 @@ NAME = "TalkAway"
 OLD_NAME = "OfflineTranslator"  # an entry from before the new name counts, and is replaced
 OLD_NAME_LINUX = "offline-translator"
 ARGS = ["--no-browser", "--background"]
+MAC = sys.platform == "darwin"
+MAC_APP = Path.home() / "Applications" / "TalkAway.app"
+MAC_AGENT = Path.home() / "Library" / "LaunchAgents" / "io.github.ruuuuuubi.talkaway.plist"
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -23,7 +27,7 @@ def _starter() -> Path | None:
     if sys.platform == "win32":
         exe = Path(sys.prefix) / "Scripts" / "talkaway-gui.exe"
     else:
-        exe = Path(sys.prefix) / "bin" / "talkaway"
+        exe = MAC_APP if MAC else Path(sys.prefix) / "bin" / "talkaway-gui"
     return exe if exe.exists() else None
 
 
@@ -33,7 +37,7 @@ def _desktop_file(name: str = "talkaway") -> Path:
 
 
 def supported() -> bool:
-    return _starter() is not None and (sys.platform == "win32" or sys.platform.startswith("linux"))
+    return _starter() is not None and (sys.platform in ("win32", "darwin") or sys.platform.startswith("linux"))
 
 
 def enabled() -> bool:
@@ -48,6 +52,8 @@ def enabled() -> bool:
             except OSError:
                 pass
         return False
+    if MAC:
+        return MAC_AGENT.exists()
     return _desktop_file().exists() or _desktop_file(OLD_NAME_LINUX).exists()
 
 
@@ -68,13 +74,24 @@ def set_enabled(on: bool) -> None:
                 except FileNotFoundError:
                     pass
         return
+    if MAC:
+        import plistlib
+
+        if on:
+            MAC_AGENT.parent.mkdir(parents=True, exist_ok=True)
+            MAC_AGENT.write_bytes(plistlib.dumps({
+                "Label": MAC_AGENT.stem, "RunAtLoad": True,
+                "ProgramArguments": ["/usr/bin/open", "-g", "--env", f"TALKAWAY_ARGS={' '.join(ARGS)}", str(exe)]}))
+        else:
+            MAC_AGENT.unlink(missing_ok=True)
+        return
     _desktop_file(OLD_NAME_LINUX).unlink(missing_ok=True)
     f = _desktop_file()
     if on:
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(
             "[Desktop Entry]\nType=Application\nName=TalkAway\n"
-            f"Exec={shlex.join([str(exe), *ARGS])}\n"
+            f"Exec=\"{exe}\" {' '.join(ARGS)}\n"
             "Comment=Offline speech translator, in the background\nX-GNOME-Autostart-enabled=true\n",
             encoding="utf-8",
         )

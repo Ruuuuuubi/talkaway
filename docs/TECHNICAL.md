@@ -22,7 +22,7 @@ One Python process runs all steps, with a small web page as the interface (FastA
 | Step | Runs with | Where |
 | --- | --- | --- |
 | Speech detection | ONNX Runtime | processor |
-| Whisper | DirectML on Windows graphics cards; OpenVINO on Intel graphics, NPU and any processor | graphics card, NPU or processor |
+| Whisper | DirectML on Windows graphics cards; OpenVINO on Intel graphics, NPU and any processor, also in a Mac | graphics card, NPU or processor |
 | Cohere Nano, Parakeet (`stt_fast.py`) | ONNX Runtime | processor |
 | NLLB-200 | CTranslate2 | processor, or an NVIDIA card |
 | Piper voices | ONNX Runtime | processor |
@@ -111,6 +111,8 @@ Nano on the CPU + NLLB 600M) 1.02 s, 1.6 GB RAM. Finding the language is not in 
 ## Where files go
 
 A folder called `offline-translator`, the app's name before 2026-12-22, stays in use if it exists.
+
+On a Mac: `~/Library/Application Support/talkaway/`, with the same three folders as on Windows.
 
 | What | Linux | Windows |
 |---|---|---|
@@ -234,16 +236,19 @@ the speed control and the "no voice for this language" warning.
 - **Short words** ("yes", "thank you") still go the wrong way 2 to 8 times in 77 with synthetic voices; it
   varies from run to run. "Redo as ..." and "Who is talking" cover it.
 - **Real speech in one test language** was often taken as the other in the first tests. It was never
-  reproduced with synthetic voices. The saved recordings hold how each language was decided.
-- **One wrong first sentence, not explained.** In one full test run on 2026-12-22, the first French
-  sentence after the start was taken as English. The same recording was then read correctly in 12 of 12 fresh starts.
+  reproduced with synthetic voices. A possible cause was fixed on 2026-12-23: a voice slightly above full level became
+  silence. The saved recordings hold how each language was decided.
+- **Mac:** the installer, the app, sign-in start and the test suite ran on a Mac at GitHub (macOS 15, 2026-12-23). That
+  Mac has no microphone, so real sound, the microphone question and phone access are untested there.
 - **Words said while the app speaks are lost.** It does not listen while it speaks, so it never translates
   itself. A pause of more than 0.6 s in the middle of a sentence starts the translation of the first part, and what is
   said during that translation is not heard. This also applies in a call, while the headphones play a translation.
 - **Text typed without its accents** translates badly. The app warns.
 - **iPhone:** whether the sound comes from the loudspeaker or the earpiece while the microphone is on is untested.
-- **A server without sound hardware** is untested. The phone page does not use the computer's own microphone
-  or speakers, but nobody has run it that way for real yet.
+- **Linux sound** was tested with a tone, played and recorded again (2026-12-23): PipeWire 1.6 through `pw-cat`, and
+  PipeWire 1.0 and PulseAudio through PortAudio. The `pw-cat` of PipeWire 1.0 has no `--raw`, so it is not used.
+- **A server without sound hardware:** the phone test passes on Linux computers without a sound card, but nobody has
+  used it that way for real yet.
 
 ## Evaluated alternatives (2026-12-19)
 

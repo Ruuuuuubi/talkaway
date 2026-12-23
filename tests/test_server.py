@@ -51,6 +51,17 @@ def main() -> int:
         check("state", st["engine"]["status"] == "ready" and len(st["languages"]) > 90,
               f"{len(st['languages'])} languages, badge {st['hardware']['label']}")
 
+        real = s.live.mic.start  # a computer without a microphone: a clear message, and not "listening"
+
+        def no_mic():
+            raise RuntimeError("Error querying device -1")
+
+        s.live.mic.start = no_mic
+        r = c.post("/api/toggle", json={"on": True})
+        check("no microphone", r.status_code == 409 and "microphone" in r.json()["detail"] and not s.live.listening,
+              r.json()["detail"])
+        s.live.mic.start = real
+
         with c.websocket_connect("/ws") as ws:
             c.post("/api/speak", json={"text": "Good morning, where is the station?"})
             got = None

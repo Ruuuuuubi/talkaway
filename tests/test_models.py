@@ -18,7 +18,7 @@ import numpy as np  # noqa: E402
 from translator import custom, hardware, languages, models, paths, stt_fast  # noqa: E402
 from translator.config import AppConfig  # noqa: E402
 from translator.engine import Engine  # noqa: E402
-from translator.stt import Transcript  # noqa: E402
+from translator.stt import Transcript, _as_input  # noqa: E402
 from translator.stt_ort import ONNX_FILES  # noqa: E402
 
 fails = 0
@@ -98,6 +98,11 @@ def main() -> int:
     check("mixed pair: Whisper writes its own", eng.transcribe_between(a, ["en", "hi"]).text == "whisper")
     eng.fast = None
     check("without a newer model", eng.transcribe_between(a, ["en", "de"]).text == "whisper")
+
+    # -- a loud voice, a little above full level, must not become silence
+    loud = _as_input(np.array([0.5, -1.02, 1.3], np.float32))
+    check("loud sound is clipped, not made silent", np.allclose(loud, [0.5, -1.0, 1.0]), str(loud))
+    check("int16 sound is scaled", np.allclose(_as_input(np.array([16384, -32768], np.int16)), [0.5, -1.0]))
 
     # -- links
     for link in ("https://huggingface.co/owner/name", "huggingface.co/owner/name/tree/main", " owner/name ",

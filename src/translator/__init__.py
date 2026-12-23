@@ -1,4 +1,4 @@
-"""Offline real-time translator for Windows and Linux."""
+"""Offline real-time translator for Windows, Mac and Linux."""
 import os as _os
 
 # Plain HTTP downloads from Hugging Face instead of Xet: Xet assembles each file elsewhere and

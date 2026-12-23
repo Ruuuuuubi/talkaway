@@ -8,6 +8,7 @@ Run: uv run python tests/test_live_loop.py
 """
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
@@ -25,6 +26,8 @@ from translator.stt import resample  # noqa: E402
 from translator.transcript import Transcript  # noqa: E402
 
 RATE = 16_000
+SLOW = bool(os.environ.get("TALKAWAY_TEST_SLOW"))  # a small test computer: longer pauses, no speed limit
+GAP = 25.0 if SLOW else 9.0
 echo: list[np.ndarray] = []
 echo_lock = threading.Lock()
 played: list[float] = []
@@ -76,6 +79,7 @@ class FakeMic:
         pos, block = 0, 512
         rng = np.random.default_rng(1)
         pending_echo = np.zeros(0, np.float32)
+        t0 = time.monotonic()
         while pos < len(stream):
             with echo_lock:
                 while echo:
@@ -89,7 +93,9 @@ class FakeMic:
             if not self.off:
                 self.on_audio(b)
             pos += block
-            time.sleep(block / RATE)
+            # Exact time, like a real microphone: a plain sleep runs slower than real time, and the
+            # echo would then last longer than the sound.
+            time.sleep(max(0.0, t0 + pos / RATE - time.monotonic()))
 
 
 def main() -> int:
@@ -107,8 +113,8 @@ def main() -> int:
 
     sil = lambda s: np.zeros(int(RATE * s), np.float32)  # noqa: E731
     # Long gaps leave room for processing + playback, as people do in a real conversation.
-    live.mic.script = [sil(0.8), speech("fr", "Bonjour, pouvez-vous m'aider à trouver la gare?"), sil(9.0),
-                       speech("en", "Yes, the train station is behind the museum.", "female"), sil(9.0)]
+    live.mic.script = [sil(0.8), speech("fr", "Bonjour, pouvez-vous m'aider à trouver la gare?"), sil(GAP),
+                       speech("en", "Yes, the train station is behind the museum.", "female"), sil(GAP)]
     live.start()
     live.mic._t.join()
     time.sleep(1.0)
@@ -178,7 +184,7 @@ def main() -> int:
     check("say it again", len(played) == n_played + 1 and len(live.transcript.entries()) == n_entries,
           f"{len(played) - n_played} sound played, {len(live.transcript.entries()) - n_entries} new lines")
     lat = [e.seconds for e in entries if e.direction in ("incoming", "outgoing")]
-    check("latency", lat and max(lat) < 4.0, f"speech end -> audio ready: {lat} s")
+    check("latency", lat and (SLOW or max(lat) < 4.0), f"speech end -> audio ready: {lat} s")
     print("ALL PASSED" if not fails else f"{fails} FAILED")
     return 1 if fails else 0
 

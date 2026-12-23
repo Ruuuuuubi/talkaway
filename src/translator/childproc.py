@@ -3,9 +3,11 @@
 Linux: PR_SET_PDEATHSIG, so the kernel sends SIGTERM to the helper when the app dies.
 Windows: a Job Object with KILL_ON_JOB_CLOSE. The app holds the only handle to the job; when the
 app exits or crashes, Windows closes the handle and ends every process in the job.
+Mac: a small shell loop that watches the app and stops the helper when the app is gone.
 """
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -19,16 +21,24 @@ _job = None  # Windows job handle, kept for the life of the process
 
 
 def find(exe: str) -> str | None:
-    """A program on the PATH, or in its usual Windows install folder."""
+    """A program on the PATH, or in its usual install folder. (An app started from the Mac's
+    Applications folder gets a short PATH, without Homebrew.)"""
     found = shutil.which(exe)
-    if found or not WINDOWS:
+    if found:
         return found
-    known = {"tailscale": [r"C:\Program Files\Tailscale\tailscale.exe"]}
+    known = {"tailscale": [r"C:\Program Files\Tailscale\tailscale.exe"] if WINDOWS else [
+        "/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale",
+        "/usr/local/bin/tailscale"]}
     return next((p for p in known.get(exe, []) if Path(p).exists()), None)
 
 
+def _env() -> dict[str, str] | None:
+    # On a Mac the Tailscale app and its command are one program; this makes it act as the command.
+    return dict(os.environ, TAILSCALE_BE_CLI="1") if sys.platform == "darwin" else None
+
+
 def run(cmd: list[str], timeout: float) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, creationflags=NO_WINDOW)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, creationflags=NO_WINDOW, env=_env())
 
 
 def start_tied(cmd: list[str], log: Path | None = None) -> subprocess.Popen:
@@ -49,8 +59,13 @@ def start_tied(cmd: list[str], log: Path | None = None) -> subprocess.Popen:
 
         ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
 
-    preexec = die_with_parent if sys.platform.startswith("linux") else None
-    return subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, preexec_fn=preexec)
+    if sys.platform.startswith("linux"):
+        return subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, preexec_fn=die_with_parent)
+    proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, env=_env())
+    watch = f"while kill -0 {os.getpid()} && kill -0 {proc.pid}; do sleep 2; done; kill {proc.pid}"
+    subprocess.Popen(["/bin/sh", "-c", watch], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    return proc
 
 
 def _assign_to_job(proc: subprocess.Popen) -> None:

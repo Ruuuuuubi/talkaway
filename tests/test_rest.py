@@ -7,6 +7,7 @@ from __future__ import annotations
 import glob
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -28,6 +29,9 @@ def memory_mb() -> tuple[float, float]:
     NPU borrow main RAM, so their buffers show up in the system figure, not always in RSS."""
     if sys.platform == "win32":
         return _windows_memory_mb()
+    if sys.platform == "darwin":  # only this process: a Mac has no simple figure for the whole system
+        rss = int(subprocess.run(["ps", "-o", "rss=", "-p", str(os.getpid())], capture_output=True, text=True).stdout) / 1024
+        return rss, rss
     rss = float(re.search(r"VmRSS:\s+(\d+)", open("/proc/self/status").read()).group(1)) / 1024
     info = open("/proc/meminfo").read()
     total = int(re.search(r"MemTotal:\s+(\d+)", info).group(1))
@@ -83,7 +87,7 @@ def main() -> int:
             time.sleep(0.5)
         s.live._player = lambda a, r, *x, **k: type("P", (), {"wait": lambda self: 0, "poll": lambda self: 0,
                                                              "kill": lambda self: None})()
-        c.post("/api/speak", json={"text": "Hvor er togstasjonen?"})
+        c.post("/api/speak", json={"text": "Wo ist der Bahnhof?"})
         time.sleep(3)
         loaded = memory_mb()
         r = c.post("/api/rest", json={})
@@ -95,12 +99,12 @@ def main() -> int:
         check("memory freed (measured about 0.9 GB; the GPU driver keeps the rest)", loaded[1] - rested[1] > 500, f"{loaded[1] - rested[1]:.0f} MB freed on the system")
 
         st = c.get("/api/state").json()
-        c.post("/api/translate-preview", json={"texts": ["Ja", "Nei"]})
+        c.post("/api/translate-preview", json={"texts": ["Ja", "Nein"]})
         c.post("/api/toggle", json={"on": False})
         check("page visit and switch-off do not load", s.engine_status == "resting" and st["engine"]["status"] == "resting")
 
         t1 = time.time()
-        r = c.post("/api/speak", json={"text": "Takk for hjelpen."})
+        r = c.post("/api/speak", json={"text": "Danke für die Hilfe."})
         took = time.time() - t1
         time.sleep(2)
         e = c.get("/api/transcript").json()[-1]

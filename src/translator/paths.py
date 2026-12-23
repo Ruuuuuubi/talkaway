@@ -2,6 +2,7 @@
 
 Windows: %LOCALAPPDATA%\\talkaway\\{config,data,cache}, one folder the user can find
 and delete. Models are large, so they stay out of the roaming profile.
+Mac: the same three folders in ~/Library/Application Support/talkaway.
 Linux: XDG base directories (~/.config, ~/.local/share, ~/.cache).
 """
 from __future__ import annotations
@@ -13,6 +14,7 @@ from pathlib import Path
 APP = "talkaway"
 OLD_APP = "offline-translator"  # the name before 2026-12-22
 WINDOWS = sys.platform == "win32"
+MAC = sys.platform == "darwin"
 
 
 def _app_dir(base: Path) -> Path:
@@ -26,10 +28,11 @@ def _xdg(var: str, default: str) -> Path:
     return _app_dir(Path(os.environ.get(var) or Path.home() / default))
 
 
-if WINDOWS:
-    BASE_DIR = _app_dir(Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"))
-    # XDG_CONFIG_HOME is not a Windows variable; the tests set it to keep their settings in a
-    # temporary folder, away from the user's.
+if WINDOWS or MAC:
+    _home = Path.home() / ("Library/Application Support" if MAC else "AppData/Local")
+    BASE_DIR = _app_dir(Path(os.environ.get("LOCALAPPDATA") or _home))
+    # The tests set XDG_CONFIG_HOME to keep their settings in a temporary folder, away from the
+    # user's (and LOCALAPPDATA for the models, also on a Mac).
     CONFIG_DIR = _app_dir(Path(os.environ["XDG_CONFIG_HOME"])) if os.environ.get("XDG_CONFIG_HOME") else BASE_DIR / "config"
     DATA_DIR = BASE_DIR / "data"
     CACHE_DIR = BASE_DIR / "cache"

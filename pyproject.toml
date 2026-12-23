@@ -1,7 +1,7 @@
 [project]
 name = "talkaway"
 version = "0.1.0"
-description = "Talk with someone who speaks another language, translated by your own computer (Windows and Linux)"
+description = "Talk with someone who speaks another language, translated by your own computer (Windows, Mac and Linux)"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.11,<3.15"
@@ -16,7 +16,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "py3langid>=0.4",
-    # Microphone and speakers on Windows (PortAudio, MIT). Linux keeps PipeWire's pw-cat.
+    # Microphone and speakers on Windows and Mac (PortAudio, MIT). Linux keeps PipeWire's pw-cat.
     "sounddevice>=0.5",
     # Windows: Whisper on any DirectX 12 GPU (AMD, NVIDIA, Intel). Same `onnxruntime` module as the
     # CPU package, so the CPU package is left out on Windows (see tool.uv below).
@@ -30,7 +30,7 @@ talkaway-selftest = "translator.cli:selftest_main"
 talkaway = "translator.server:main"
 
 [project.gui-scripts]
-# Windows: starts the app without a console window (output goes to the log file).
+# For shortcuts: no console window, output goes to the log file.
 talkaway-gui = "translator.server:gui_main"
 
 [tool.uv]

@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import signal
+import sys
 import threading
 import time
 from dataclasses import asdict, fields
@@ -495,7 +496,11 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
             return {"listening": False}  # switching off must not load the models
         await state.ensure_engine()
         if body.get("on"):
-            state.live.start()
+            try:
+                state.live.start()
+            except Exception as e:  # noqa: BLE001 - no microphone, unplugged, or not allowed
+                state.live.stop()
+                raise HTTPException(409, _no_sound(e)) from e
         else:
             state.live.stop()
         return {"listening": state.live.listening}
@@ -978,6 +983,16 @@ def _open_browser(url: str) -> None:
         print(f"Could not open the browser. Type {url} into your browser's address bar.", flush=True)
 
 
+def _no_sound(e: Exception) -> str:
+    """Why listening could not start, in words the user can act on."""
+    if isinstance(e, LookupError):  # a device chosen for a call is gone; the text names it
+        return str(e.args[0]) if e.args else "A sound device was not found."
+    if "PortAudio library not found" in str(e):
+        return "The sound package PortAudio is missing. Run the TalkAway install command again; it offers to install it."
+    print(f"The microphone could not start: {type(e).__name__}: {e}", flush=True)
+    return "The microphone could not start. Check that one is connected and that TalkAway may use it, then tap again."
+
+
 def _same_origin(headers) -> bool:
     """True if there is no Origin header, or it matches the host the page was served from
     (directly, or through `tailscale serve`, which passes the original host along)."""
@@ -1072,7 +1087,7 @@ def phone_status(state) -> dict:
 def _tailscale_https(port: int):
     """Serve this app at https://<computer>.<tailnet>.ts.net while the app runs (the phone's browser
     only allows the microphone on HTTPS). Runs `tailscale serve` in the foreground as a child
-    process that ends with the app (Linux and Windows), so nothing stays configured after the app
+    process that ends with the app, so nothing stays configured after the app
     stops. Returns (process, url) or (None, None)."""
     import json as _json
     import subprocess
@@ -1130,7 +1145,8 @@ def _confirming_server(config):
         def handle_exit(self, sig, frame):
             if sig == signal.SIGINT and time.monotonic() - self._last_ctrl_c > 3.0:
                 self._last_ctrl_c = time.monotonic()
-                copy = "select it and press Enter" if os.name == "nt" else "use Ctrl+Shift+C"
+                copy = ("select it and press Enter" if os.name == "nt" else "use Cmd+C" if sys.platform == "darwin"
+                        else "use Ctrl+Shift+C")
                 print("\nPress Ctrl+C again within 3 seconds to stop the translator.\n"
                       f"(To copy text in this window, {copy}.)\n", flush=True)
                 return
@@ -1140,10 +1156,8 @@ def _confirming_server(config):
 
 
 def gui_main() -> None:
-    """Start from a shortcut with no console window (Windows pythonw). Output goes to the log
-    file, because pythonw has no stdout: a plain print() would crash the app."""
-    import sys
-
+    """Start from a shortcut with no console window (also the Linux app menu and the Mac app).
+    Output goes to the log file, because pythonw has no stdout: a plain print() would crash it."""
     paths.CACHE_DIR.mkdir(parents=True, exist_ok=True)
     log = open(paths.LOG_FILE, "a", encoding="utf-8", buffering=1)  # noqa: SIM115 - lives until exit
     sys.stdout = sys.stderr = log

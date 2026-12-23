@@ -1,6 +1,6 @@
 """Play int16 mono audio on the speakers (no temp files).
 
-Linux: PipeWire's pw-cat. Windows, or Linux without pw-cat: PortAudio through sounddevice.
+Linux: PipeWire's pw-cat, if it is new enough. Everywhere else: PortAudio through sounddevice.
 Both return an object with wait(), poll() and kill(), like a subprocess, so the live loop can
 block on playback and the panic button can cut it off.
 """
