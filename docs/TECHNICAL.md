@@ -135,6 +135,7 @@ uv run python tests/test_typed.py          # typed text in the third language (n
 uv run python tests/test_server.py         # web API with the real engine, silent
 uv run python tests/test_direction.py      # direction between two languages, 36 clips
 uv run python tests/test_phone.py          # phone mode: speech in, translated speech out
+uv run python tests/test_phone_link.py     # the phone link starts again if its helper stops (no models needed)
 uv run python tests/test_rest.py           # resting: unload when unused, load on use
 ```
 

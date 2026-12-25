@@ -588,7 +588,9 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
     async def _shutdown():
         if state.live:
             state.live.stop()
-        helper = getattr(state, "tailscale_proc", None)
+        state.phone_closing = True  # the watch must not start the helper again now
+        with _phone_lock:
+            helper = getattr(state, "tailscale_proc", None)
         if helper and helper.poll() is None:
             helper.terminate()  # the phone address goes away with the app
         if url:
@@ -1026,24 +1028,70 @@ PHONE_HTTPS_PORT = 8443
 TAILSCALE_LOG = paths.CACHE_DIR / "tailscale-serve.log"
 
 
+_phone_lock = threading.Lock()  # one start of the helper at a time
+
+
+def restart_phone_helper(state) -> bool:
+    """Start the Tailscale helper again if it stopped while phone access is on. True if it runs."""
+    with _phone_lock:
+        helper = getattr(state, "tailscale_proc", None)
+        if not state.config.phone_access or getattr(state, "phone_closing", False):
+            return False
+        if helper is None or helper.poll() is None:
+            return helper is not None
+        print(f"{time.strftime('%H:%M:%S')} The phone link stopped (code {helper.returncode}). Starting it again.",
+              flush=True)
+        proc, url = _tailscale_https(getattr(state, "port", 7860))
+        if proc is None:  # Tailscale is off or not connected now: keep the old one, so this is tried again
+            return False
+        state.tailscale_proc = proc
+        state.phone_url = url
+    time.sleep(1.5)  # an immediate failure shows up here
+    ok = proc.poll() is None
+    if ok:
+        print(f"{time.strftime('%H:%M:%S')} The phone link works again: {url}", flush=True)
+    return ok
+
+
+def watch_phone(state, every: float = 5.0, longest: float = 60.0) -> None:
+    """The Tailscale helper can stop by itself while the app runs (seen 2026-12-25), and then the
+    phone page is dead. Look every few seconds; after a failed start, wait longer each time."""
+    wait = every
+    while not getattr(state, "phone_closing", False):
+        time.sleep(wait)
+        helper = getattr(state, "tailscale_proc", None)
+        if helper is None or helper.poll() is None:
+            wait = every
+            continue
+        try:
+            ok = restart_phone_helper(state)
+        except Exception as e:  # noqa: BLE001 - the watch must survive anything
+            print(f"The phone link could not start: {type(e).__name__}: {e}", flush=True)
+            ok = False
+        wait = every if ok else min(wait * 2, longest)
+
+
 def set_phone_access(state, on: bool) -> None:
     """Start or stop the phone address while the app runs (no restart). The HTTPS address goes
     through `tailscale serve`, which forwards to 127.0.0.1, so no extra port is opened here."""
-    helper = getattr(state, "tailscale_proc", None)
     if on:
-        if helper and helper.poll() is None:
-            return
-        proc, url = _tailscale_https(getattr(state, "port", 7860))
-        state.tailscale_proc = proc
-        state.phone_url = url
+        with _phone_lock:
+            helper = getattr(state, "tailscale_proc", None)
+            if helper and helper.poll() is None:
+                return
+            proc, url = _tailscale_https(getattr(state, "port", 7860))
+            state.tailscale_proc = proc
+            state.phone_url = url
         if proc is not None:
             time.sleep(1.5)  # an immediate failure ("Serve is not enabled ...") shows up in the log
         print(f"Phone: open {url} on your phone." if url else "Phone access: Tailscale HTTPS is not ready.", flush=True)
     else:
-        if helper and helper.poll() is None:
-            helper.terminate()
-        state.tailscale_proc = None
-        state.phone_url = None
+        with _phone_lock:  # if the watch starts a new helper right now, stop that one
+            helper = getattr(state, "tailscale_proc", None)
+            if helper and helper.poll() is None:
+                helper.terminate()
+            state.tailscale_proc = None
+            state.phone_url = None
     # On the go the computer's page is usually closed, so with phone access the app keeps running.
     if getattr(state, "port", None):  # started by main(), not by a test
         state.exit_when_closed = not on and not state.background
@@ -1193,7 +1241,6 @@ def main() -> None:
     app.state.s.port = a.port
     server = _confirming_server(uvicorn.Config(app, host=a.host, port=a.port, log_level="warning"))
     sockets = [_listen_socket(a.host, a.port)]
-    ts_proc = None
     if app.state.s.config.phone_access:
         # Phone access: listen on the Tailscale address too. Only devices on the user's own
         # tailnet can reach it; the Wi-Fi network cannot (the app never listens on 0.0.0.0).
@@ -1212,8 +1259,11 @@ def main() -> None:
                 print(f"Phone access failed on {ip}: {e}", flush=True)
         elif not https_url:
             print("Phone access is on, but Tailscale is not connected on this laptop.", flush=True)
+    threading.Thread(target=watch_phone, args=(app.state.s,), name="phone-watch", daemon=True).start()
     try:
         server.run(sockets=sockets)
     finally:
+        app.state.s.phone_closing = True
+        ts_proc = getattr(app.state.s, "tailscale_proc", None)  # maybe a newer one than at the start
         if ts_proc and ts_proc.poll() is None:
             ts_proc.terminate()
