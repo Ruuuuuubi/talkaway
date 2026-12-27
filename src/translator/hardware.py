@@ -14,6 +14,7 @@ State B still runs on the GPU or CPU, and carries fix instructions.
 from __future__ import annotations
 
 import ctypes.util
+import functools
 import glob
 import json
 import os
@@ -24,7 +25,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import stt_fast
+from . import cpu, stt_fast
 
 NPU_NODE = Path("/dev/accel/accel0")
 
@@ -255,6 +256,12 @@ def _ram_gb() -> float:
         return round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1024**3, 1)
     except (OSError, ValueError, AttributeError):
         return 0.0
+
+
+@functools.lru_cache(maxsize=1)
+def small_computer() -> bool:
+    """Little memory (8 GB or less) or two processor cores: choose what is light over what is nicest."""
+    return 0 < _ram_gb() < 9 or cpu.cores() <= 2
 
 
 def _vendor(name: str) -> str:

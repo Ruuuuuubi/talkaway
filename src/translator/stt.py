@@ -32,9 +32,10 @@ class Transcript:
 
 class WhisperSTT:
     def __init__(self, model_dir: Path, device: str, cache_dir: Path = paths.OV_CACHE_DIR,
-                 detect_model_dir: Path | None = None):
+                 detect_model_dir: Path | None = None, lazy: bool = False):
         """`detect_model_dir`: smaller model for CPU language detection. large-v3-turbo takes
-        5-6 s to detect on this CPU, whisper-small 1.4-2.6 s (measured 2026-12-19)."""
+        5-6 s to detect on this CPU, whisper-small 1.4-2.6 s (measured 2026-12-19).
+        `lazy`: open the model at the first use, which may never come (engine.py)."""
         import openvino_genai as ov_genai
 
         self._ov_genai = ov_genai
@@ -47,17 +48,37 @@ class WhisperSTT:
         self._lock = threading.Lock()
         self._detect_lock = threading.Lock()
 
-        t0 = time.perf_counter()
-        self._pipe = ov_genai.WhisperPipeline(str(self.model_dir), device, CACHE_DIR=str(self.cache_dir))
-        self.load_seconds = time.perf_counter() - t0
-        same_model = self.detect_model_dir == self.model_dir
-        self._detector = self._pipe if (device == "CPU" and same_model) else None  # loaded on first use
+        self._open_lock = threading.Lock()
+        self._opened = None
+        self.load_seconds = 0.0
+        self._detector = None  # loaded on first use
+        if not lazy:
+            self.open()
 
         cfg = json.loads((self.model_dir / "generation_config.json").read_text())
         self.languages = {t.strip("<|>") for t in cfg.get("lang_to_id", {})}
 
+    def open(self):
+        """The loaded model. Loads it the first time."""
+        with self._open_lock:
+            if self._opened is None:
+                t0 = time.perf_counter()
+                self._opened = self._ov_genai.WhisperPipeline(str(self.model_dir), self.device, CACHE_DIR=str(self.cache_dir))
+                self.load_seconds = time.perf_counter() - t0
+            return self._opened
+
+    @property
+    def opened(self) -> bool:
+        return self._opened is not None
+
+    @property
+    def _pipe(self):
+        return self._opened or self.open()
+
     # -- language detection (always CPU) ------------------------------------------------
     def _get_detector(self):
+        if self._detector is None and self.device == "CPU" and self.detect_model_dir == self.model_dir:
+            self._detector = self._pipe
         if self._detector is None:
             self._detector = self._ov_genai.WhisperPipeline(str(self.detect_model_dir), "CPU", CACHE_DIR=str(self.cache_dir))
         return self._detector
@@ -70,9 +91,9 @@ class WhisperSTT:
         Use detect_between() whenever the two languages of the conversation are known.
         """
         audio = _as_input(audio)
-        lock = self._lock if self._detector is self._pipe else self._detect_lock
-        with lock:
-            res = self._get_detector().generate(audio, max_new_tokens=1, task="transcribe")
+        detector = self._get_detector()
+        with self._lock if detector is self._pipe else self._detect_lock:
+            res = detector.generate(audio, max_new_tokens=1, task="transcribe")
         return _language_of(res)
 
     def detect_between(self, audio: np.ndarray, candidates: list[str]) -> str:

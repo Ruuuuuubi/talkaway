@@ -14,7 +14,6 @@ words in quiet / with background noise: Cohere Transcribe 2 2.7 / 4.1 %, Nano 4.
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 import time
@@ -22,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import cpu
 from .langprob import _hz_to_mel, _mel_to_hz
 from .stt import Transcript, _as_input
 
@@ -63,10 +63,6 @@ def _session(path: Path, threads: int, gpu: bool = False):
     # Parakeet then returns no text at all (2026-12-22). This setting avoids the overflow.
     so.add_session_config_entry("session.x64quantprecision", "1")
     return ort.InferenceSession(str(path), so, providers=["CPUExecutionProvider"])
-
-
-def _threads() -> int:
-    return max(1, min(12, (os.cpu_count() or 4) // 2))
 
 
 class _FastSTT:
@@ -111,7 +107,7 @@ class ParakeetSTT(_FastSTT):
     MAX_PER_FRAME = 10
 
     def _load(self) -> None:
-        d, n = self.model_dir, _threads()
+        d, n = self.model_dir, cpu.threads(12)
         self._pre = _session(d / "nemo128.onnx", n)
         self._enc = _session(d / "encoder-model.int8.onnx", n)
         self._dec = _session(d / "decoder_joint-model.int8.onnx", min(n, 4))
@@ -152,7 +148,7 @@ class NanoSTT(_FastSTT):
     END = 3
 
     def _load(self) -> None:
-        d, n = self.model_dir, _threads()
+        d, n = self.model_dir, cpu.threads(12)
         # Only the listening part (encoder) gains from a graphics card. The writing part takes one small
         # step per word piece, and those are four to eight times slower there (2026-12-27, RX 9070 XT).
         self._enc = _session(d / "onnx" / f"encoder_model_{self.VERSION}.onnx", n, self.device == "GPU")

@@ -104,7 +104,7 @@ def main() -> int:
 
     # -- the newer model writes its own languages, Whisper the rest
     eng = Engine.__new__(Engine)
-    eng.stt, eng.fast, a = _Whisper(), _Fast(), np.zeros(16_000, np.float32)
+    eng.stt, eng.fast, eng.prober, a = _Whisper(), _Fast(), None, np.zeros(16_000, np.float32)
     check("known language: newer model", eng.transcribe(a, "de").text == "nano")
     check("other language: Whisper", eng.transcribe(a, "hi").text == "whisper")
     r = eng.transcribe_between(a, ["en", "de"])
@@ -128,6 +128,61 @@ def main() -> int:
     check("missing files: says so, does not hang", not w.wait(60) and w.error and w._proc.poll() is not None, w.error[:60])
     eng.fast = None
     check("without a newer model", eng.transcribe_between(a, ["en", "de"]).text == "whisper")
+
+    # -- small computers: one language check per sentence, and no Whisper that nobody needs
+    from translator import cpu, langprob, stt, tts
+
+    class Prober(langprob.LanguageProber):
+        asked = 0
+
+        def __init__(self):
+            pass
+
+        def probabilities(self, audio):
+            Prober.asked += 1
+            return {"de": 0.7, "en": 0.2, "hi": 0.1}
+
+    class Lazy(stt.WhisperSTT):
+        def __init__(self):
+            self.device, self.languages, self.opened_now = "CPU", set(languages.LANGUAGES), 0
+
+        opened = property(lambda self: bool(self.opened_now))
+
+        def open(self):
+            self.opened_now += 1
+
+        def transcribe(self, audio, language):
+            return Transcript("whisper", language, "CPU", 0.1, False)
+
+    small = Engine.__new__(Engine)
+    small.config, small.auto_target = AppConfig(user_language="en", target_language="de"), None
+    small.report = types.SimpleNamespace(whisper_model=hardware.WHISPER_SMALL, notes=[], device="CPU")
+    small.stt, small.prober, small.fast = Lazy(), Prober(), _Fast()
+    small.fast.wait = lambda: True
+    got = small.transcribe_between(a, ["en", "de"])
+    third = small.third_language(a, "en", "de")
+    small.probabilities(a)
+    check("small computer: one language check for a sentence", (got.text, got.language, third, Prober.asked) == ("nano", "de", None, 1), Prober.asked)
+    small.probabilities(np.zeros(16_000, np.float32))
+    check("... and a new one for the next sentence", Prober.asked == 2)
+    small._open_whisper()
+    check("Whisper stays closed when the newer model writes both languages", not small.stt.opened)
+    small.config.target_language = "hi"
+    small._open_whisper()
+    check("... and opens when it does not", small.stt.opened)
+    small.stt, small.config.target_language, small.fast.wait = Lazy(), "de", lambda: False
+    small._open_whisper()
+    check("... and when the newer model fails to load", small.stt.opened)
+    big = tts.VoiceCatalog(small=False).choose("en", "female").voice
+    light = tts.VoiceCatalog(small=True).choose("en", "female")
+    check("small computer: lighter voice of the same speaker", (big, light.voice, light.onnx) == (
+        "en_GB-cori-high", "en_GB-cori-medium", "en/en_GB/cori/medium/en_GB-cori-medium.onnx"))
+    check("a large voice that is already here stays", (paths.VOICES_DIR / "en/en_GB/cori/high").mkdir(parents=True) is None
+          and (paths.VOICES_DIR / "en/en_GB/cori/high/en_GB-cori-high.onnx").write_text("x")
+          and tts.VoiceCatalog(small=True).choose("en", "female").voice == big)
+    real_count, os.cpu_count = os.cpu_count, lambda: 2
+    check("two processor threads: both are used", cpu.threads(4) == 2 or len(os.sched_getaffinity(0)) > 2)
+    os.cpu_count = real_count
 
     # -- a loud voice, a little above full level, must not become silence
     loud = _as_input(np.array([0.5, -1.02, 1.3], np.float32))

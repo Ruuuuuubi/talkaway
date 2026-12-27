@@ -4,13 +4,12 @@ Licence note: the NLLB-200 weights are CC-BY-NC-4.0 (non-commercial). This code 
 """
 from __future__ import annotations
 
-import os
 import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import languages, paths
+from . import cpu, languages, paths
 
 # Split long input on sentence ends so no segment hits NLLB's 512-token limit.
 _SENTENCE_END = re.compile(r"(?<=[.!?。！？])\s+")
@@ -108,7 +107,7 @@ class NLLBTranslator:
         import sentencepiece as spm
 
         model_dir = Path(model_dir)
-        threads = threads or max(1, min(4, (os.cpu_count() or 4) // 2))
+        threads = threads or cpu.threads(4)
         # device "cuda": NVIDIA GPUs only (CTranslate2 has no AMD support on Windows).
         compute = "int8_float16" if device == "cuda" else "int8"
         self._tr = ctranslate2.Translator(str(model_dir), device=device, compute_type=compute, intra_threads=threads)

@@ -6,4 +6,8 @@ import os as _os
 # Must be set before huggingface_hub is imported.
 _os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
+from . import quiet as _quiet  # noqa: E402
+
+_quiet.switch_off()  # strict rule: no package reports anything to anybody. Before any other import.
+
 __version__ = "0.1.0"

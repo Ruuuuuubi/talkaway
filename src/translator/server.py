@@ -21,7 +21,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import autostart, custom, models, hardware, languages, npu_env, paths, speedtest, storage, stt_fast
+from . import autostart, custom, models, hardware, languages, npu_env, paths, quiet, speedtest, storage, stt_fast
 from .config import AppConfig
 from .transcript import Transcript
 from .tts import VoiceChoice, VoiceUnavailable
@@ -307,7 +307,7 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
     from . import downloads
 
     downloads.emit = state.bus.emit  # model and voice downloads show a progress bar
-    app = FastAPI(title="TalkAway", docs_url=None, redoc_url=None)
+    app = FastAPI(title="TalkAway", docs_url=None, redoc_url=None, telemetry=quiet.FASTAPI)
     app.state.s = state
 
     @app.middleware("http")

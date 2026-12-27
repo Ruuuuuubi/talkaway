@@ -82,6 +82,46 @@ So the NPU default is whisper-small for now (`hardware.WHISPER_NPU`). It is less
 turbo on smaller languages. Language detection runs on the CPU and takes 1.4 - 2.6 s with small,
 5 - 6 s with turbo.
 
+## Small computers
+
+A computer with 8 GB of memory or less, or with two processor cores, is "small" (`hardware.small_computer`). Without a graphics
+card the app also saves work on every computer:
+
+- **One language check per sentence.** The small Whisper finds the language. Its answer is kept for the sentence, where
+  it was calculated three times before. Old and new way agreed on 86 of 86 recordings (short ones and noisy ones).
+- **Whisper for writing opens only when needed** (`Engine._open_whisper`): when the newer model does not know one of the two
+  languages, fails, or a third language is heard. Saves 0.8 GB.
+- **Threads:** one per real processor core, at least two (`cpu.py`).
+- **Voices on small computers:** the medium version of three large voices, and no memory kept between sentences.
+
+| Two processor cores, English and German | Before | Now |
+|---|---|---|
+| Linux server (AMD EPYC), sentence of about 3 s | 5.2 s | 3.0 s |
+| Memory of the app there | 2.3 GB | 1.7 GB |
+| Runs with a limit of 2 GB for the app | no | yes |
+| Linux server with an ARM processor (Neoverse N2), the same sentences | 11.6 s | 6.6 s |
+| Memory of the app there | 3.6 GB | 2.5 GB |
+| Runs with a limit of 3 GB for the app there (2.5 GB is too little for both) | no | yes |
+| Windows desktop (Ryzen 9 5900X, limited to two cores), up to 6 s of speech | 9.2 s | 4.3 s |
+
+## Strict rule: nothing goes out
+
+The app goes online only to download models and voices. Some packages report on their own, unless they are told not to:
+
+| Package | What it does by itself | Switched off since |
+|---|---|---|
+| OpenVINO | tells Google Analytics about each start: its version, the operating system, how often it was loaded, and an ID that stays the same for the computer | 2026-12-27 |
+| ONNX Runtime | on Windows, gives events to Windows, which can send them to Microsoft (see its `Privacy.md`) | 2026-12-27 |
+| huggingface_hub | can report how it is used; not seen in this app | 2026-12-27 |
+| FastAPI | reports only if somebody installs and sets up a sender; not the case here | 2026-12-27 |
+
+**The versions from 2026-12-22 to 2026-12-27 did send the first two.** No speech and no text was in the OpenVINO message.
+`quiet.py` switches all of this off before anything else runs.
+
+`tests/test_network.py` starts the real app, uses it from start to quit, and fails if any part of it tries to reach another
+computer. It stops the attempt too, so nothing leaves during the test. **Run it before every release, and after every new or updated package.** Events that ONNX Runtime
+gives to Windows are not network traffic of the app, so the test checks that they are switched off instead.
+
 ## Measured speeds
 
 Each setup timed on one spoken sentence (3.5 s on the laptop, a test sentence on the desktop),
@@ -136,6 +176,7 @@ The Storage tab shows what each item takes and deletes models that are not in us
 ```bash
 uv run talkaway-selftest --target fr     # engine round trip, no microphone
 uv run python tests/test_models.py         # model choice and models added by link (no models, no internet)
+uv run python tests/test_network.py        # strict: nothing goes out, from start to quit. Before every release
 uv run python tests/test_live_loop.py      # live loop with a fake mic, echo and panic checks
 uv run python tests/test_call.py           # Call, Subtitles, "Last 10 s" and "Say it again" with fake devices
 uv run python tests/test_typed.py          # typed text in the third language (no models)

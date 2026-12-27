@@ -32,7 +32,8 @@ runs on a computer you own. Your phone can use it from anywhere.
 - **Away from home.** Leave the computer on at home and use your phone as the microphone and speaker.
 
 It hears about 100 languages, translates nearly all of them, and speaks 60. How well depends on the language:
-large European languages work best.
+large European languages work best. **Hindi and many other languages of Asia and Africa still go wrong often on a
+computer without a graphics card**; [Models](docs/MODELS.md) shows which languages work well.
 
 ## Why not a normal translation app?
 
@@ -41,16 +42,18 @@ large European languages work best.
 | Where your voice goes | Your own computer | A company's servers |
 | Internet | Only to download the models once, and for your phone when you are away | Usually needed |
 | Cost | Free, open source | Free with limits or adverts, or paid |
-| What you need | A fairly modern computer | A phone |
+| What you need | A computer, also an older one | A phone |
 | Quality | Good, but makes mistakes | Often better in smaller languages |
 
 ## What do I need?
 
 A Windows, Mac or Linux computer with 8 GB of memory and 2 to 6 GB of free disk space. **A graphics card is not needed.**
+An old computer with 4 GB of memory and two processor cores is enough for many languages, but slower.
 You only choose the two languages. The app picks the best models for them and for your computer by itself:
 
 | Your computer | What it uses | A spoken sentence takes |
 | --- | --- | --- |
+| Two processor cores, 4 GB of memory | Cohere Nano or Parakeet; NLLB 600M; lighter voices | about 3 to 7 s |
 | No graphics card, or a small built-in one | Cohere Nano or Parakeet, with a small Whisper; NLLB 600M | about 1 to 2 s |
 | A graphics card (AMD, NVIDIA or Intel) | Cohere Nano with Whisper turbo; NLLB 1.3B | about 1 to 2 s |
 | Windows and a graphics card with 8 GB or more | Cohere Transcribe 2 with Whisper turbo; NLLB 1.3B | about 2 s |
@@ -172,6 +175,11 @@ Your voice, the text and the translations stay on your computer. The app goes on
 voices. It keeps the last 30 sentences as recordings on your computer to help find faults; switch that off under
 **Options -> This app**. If you use your phone, the sound travels encrypted between your own devices.
 
+**Did you install TalkAway before 28 December 2026? Please update it: install it again in the same way.** In the earlier versions, a package
+inside the app told Google Analytics about each start (its version, your operating system and an ID for the computer, no speech
+or text), and on Windows another one gave usage events to Windows. Both are switched off now, and a [test](docs/TECHNICAL.md#strict-rule-nothing-goes-out)
+that watches the whole app stops a new version if anything goes out.
+
 ## For developers
 
 - **[Technical notes](docs/TECHNICAL.md):** how it works, measured speeds, tests, design decisions, known problems.
@@ -195,4 +203,4 @@ their own licences:
 
 Because of NLLB-200, use the app for private and other non-commercial purposes.
 
-The letters in the logo are Nunito (SIL Open Font License 1.1).
+The letters in the logo are Plus Jakarta Sans (SIL Open Font License 1.1).

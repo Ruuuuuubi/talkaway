@@ -89,6 +89,8 @@ def main() -> int:
                                                              "kill": lambda self: None})()
         c.post("/api/speak", json={"text": "Wo ist der Bahnhof?"})
         time.sleep(3)
+        while s.live.state != "idle" or not s.live._jobs.empty():  # a slow computer still works on it
+            time.sleep(0.2)
         loaded = memory_mb()
         r = c.post("/api/rest", json={})
         time.sleep(2)

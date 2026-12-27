@@ -12,6 +12,11 @@ explains the choice and lists everything that was tested, so nobody has to test 
 | **Built-in graphics** (Intel) | Cohere Nano + Whisper turbo | NLLB 1.3B, or 600M with less than 16 GB of memory | about 3 GB |
 | **Built-in graphics** (AMD), or **no graphics card** | Cohere Nano or Parakeet + Whisper small | NLLB 600M | about 1.5 GB |
 
+**An old or cheap computer** (8 GB of memory or less, or two processor cores) uses the last row, with lighter voices. If
+the newer model writes both of your languages, the app does not load Whisper for writing at all. Measured on 2026-12-27 on
+a Linux server that was limited to two cores and 2 GB for the app: 3.0 s for a sentence of about 3 s, with 1.7 GB of memory. Two cores
+of an ARM server took 6.6 s and 2.5 GB. Two cores of a fast desktop with Windows took 4.3 s for about 5 s of speech, with 2.5 GB. A real old laptop was not tested, and will be slower.
+
 Why two speech models: Whisper hears about 100 languages and finds out which one is spoken. The newer models
 write the text better, but only in their own languages. The app uses each for what it does best, by itself.
 
@@ -24,7 +29,8 @@ write the text better, but only in their own languages. The app uses each for wh
 - **You have a fast processor but no graphics card?** You can choose Cohere Transcribe 2 in Options. It takes about
   0.7 s for a 5 s sentence on a fast desktop, and 2.6 GB of memory.
 - **Neither knows your language and you have no graphics card?** Whisper small makes many mistakes in smaller
-  languages. Try Whisper turbo on the processor: 1.3 s for a 5 s sentence on a fast desktop, about 5 s on a laptop.
+  languages. In a test with Hindi, "lives in a small house near the river" became "watches in a hot tub near the
+  river". Try Whisper turbo on the processor: 1.3 s for a 5 s sentence on a fast desktop, about 5 s on a laptop.
 
 What is measured and what is not: the figures below come from one Windows desktop (Ryzen 9 5900X, Radeon
 RX 9070 XT). Intel built-in graphics were measured with Whisper on a Core Ultra 7 258V laptop. **AMD built-in

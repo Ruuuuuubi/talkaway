@@ -1,8 +1,11 @@
 """The one shared inference backend: Whisper + NLLB-200 + Piper, loaded once per process."""
 from __future__ import annotations
 
+import ctypes
+import sys
 import threading
 import time
+import weakref
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -58,6 +61,7 @@ class Engine:
             self._drop_fast()
             raise
         self.prober = self._load_prober()
+        self._open_whisper()
         self.translator = self._make_translator(self.nllb_repo())
         self.voices = VoiceManager()
         self._voice_notes_shown: set[str] = set()
@@ -87,6 +91,9 @@ class Engine:
                 model = hardware.default_model(device)  # that version only runs on the graphics card
             try:
                 stt = self._make_stt(model, device, progress)
+                if self._lazy(model, device):  # opened by _open_whisper(), if it is needed at all
+                    r.device, r.whisper_model, r.label = device, model, "CPU Fallback"
+                    return stt
                 # Warm-up: a model can compile on a device and still fail its first inference
                 # (large-v3-turbo on the NPU hits the kernel job timeout). Catch that here.
                 stt.transcribe(np.zeros(16_000, dtype=np.float32), "en")
@@ -149,6 +156,7 @@ class Engine:
             self.fast = self._start_fast()
             if self.on_speech_change:
                 self.on_speech_change()
+        self._open_whisper(later=True)
 
     @property
     def fast_ready(self) -> bool:
@@ -169,7 +177,42 @@ class Engine:
                 raise RuntimeError(f"{model} has no GPU (DirectML) version")
             return OrtWhisperSTT(models.ensure(onnx_repo, progress), "GPU")
         detect_dir = models.ensure(hardware.WHISPER_SMALL, progress)
-        return WhisperSTT(models.ensure(model, progress), device, detect_model_dir=detect_dir)
+        return WhisperSTT(models.ensure(model, progress), device, detect_model_dir=detect_dir,
+                          lazy=self._lazy(model, device))
+
+    # -- weak computers: no graphics card, little memory ---------------------------------------
+    # There the small Whisper is also the language check, so one of the two copies is enough to find the
+    # language. The other copy (0.8 GB) only writes text, and it is opened only if the newer model cannot
+    # write one of the two languages. Measured 2026-12-27 with two cores: 9.2 s for a sentence before.
+    @staticmethod
+    def _lazy(model: str, device: str) -> bool:
+        return device == "CPU" and model == hardware.WHISPER_SMALL
+
+    def _open_whisper(self, later: bool = False) -> None:
+        """Open the Whisper that waits, unless the newer model writes both languages. `later`: do not
+        keep the user waiting. A sentence that needs Whisper before that opens it by itself."""
+        if later:
+            threading.Thread(target=self._open_whisper, name="open-whisper", daemon=True).start()
+            return
+        stt, fast = self.stt, self.fast
+        if not isinstance(stt, WhisperSTT) or stt.opened:
+            return
+        pair = [self.config.user_language, self.target]
+        if fast and all(c in fast.languages for c in pair) and fast.wait():
+            return
+        stt.open()
+
+    def _one_model(self) -> bool:
+        """True if the language check and Whisper are the same model, so asking both says nothing new."""
+        return isinstance(self.prober, LanguageProber) and self.stt.device == "CPU" \
+            and self.report.whisper_model == hardware.WHISPER_SMALL
+
+    def detect_between(self, audio16k: np.ndarray, candidates: list[str]) -> str:
+        """The most likely of `candidates`."""
+        if self._one_model():
+            p = self.probabilities(audio16k)
+            return max(candidates, key=lambda c: p.get(c, 0.0))
+        return self.stt.detect_between(audio16k, candidates)
 
     def _load_prober(self):
         """Language probabilities from the small model, whose numbers the third-language rule was
@@ -209,6 +252,11 @@ class Engine:
             with self.voices._lock:
                 self.voices._loaded.clear()
         gc.collect()
+        if sys.platform.startswith("linux"):  # glibc keeps freed memory (0.6 GB, 2026-12-27) until it is asked
+            try:
+                ctypes.CDLL("libc.so.6").malloc_trim(0)
+            except (OSError, AttributeError):  # another C library
+                pass
 
     def wake(self) -> None:
         if not self.resting:
@@ -223,6 +271,7 @@ class Engine:
             self.stt = stt
             self.prober = self._load_prober()
             self.translator = self._make_translator(self.nllb_repo())
+        self._open_whisper()
 
     def _make_translator(self, repo: str) -> NLLBTranslator:
         device = "cuda" if self.config.translation_device == "CUDA" and "CUDA" in self.report.translation_devices else "cpu"
@@ -274,6 +323,7 @@ class Engine:
             self.release_directml()
         self._reload_speech()
         self.fast = self._start_fast()
+        self._open_whisper(later=True)
 
     def nllb_repo(self) -> str:
         return models.NLLB_MODELS.get(self.config.translation_model, models.NLLB_REPO)
@@ -304,6 +354,7 @@ class Engine:
             self._reload_speech(own)
         if repo is None:
             self.fast = self._start_fast()
+        self._open_whisper(later=True)
 
     def stt_for(self, lang: str):
         """The model that writes down `lang`: the newer one if it knows the language, else Whisper."""
@@ -330,13 +381,20 @@ class Engine:
         if all(self.stt_for(c) is self.stt for c in candidates):
             return self.stt.transcribe_between(audio16k, candidates)
         t0 = time.perf_counter()
-        tr = self.transcribe(audio16k, self.stt.detect_between(audio16k, candidates))
+        tr = self.transcribe(audio16k, self.detect_between(audio16k, candidates))
         tr.seconds, tr.detected = time.perf_counter() - t0, True
         return tr
 
     # -- which language was spoken --------------------------------------------------------
     def probabilities(self, audio16k: np.ndarray) -> dict[str, float] | None:
-        return self.prober.probabilities(audio16k) if self.prober else None
+        """Whisper's opinion on the language. One sentence asks several times, and is calculated once."""
+        if not self.prober:
+            return None
+        last = getattr(self, "_last_probabilities", None)
+        if last is None or last[0] is not audio16k or last[1]() is not self.prober:
+            # a weak reference: this note must never keep a model on the graphics card (see release_directml)
+            last = self._last_probabilities = (audio16k, weakref.ref(self.prober), self.prober.probabilities(audio16k))
+        return last[2]
 
     def third_language(self, audio16k: np.ndarray, user: str, other: str) -> str | None:
         """A clearly different language (English among language A and language B), or None.
@@ -358,7 +416,7 @@ class Engine:
             return None
         if p[top] < THIRD_MIN_TOP or pu + po > THIRD_MAX_PAIR:
             return None
-        confirm = self.stt.detect_between(audio16k, sorted(self.stt.languages))
+        confirm = top if self._one_model() else self.stt.detect_between(audio16k, sorted(self.stt.languages))
         self._debug.update(third_candidate=top, third_npu=round(p[top], 3), third_confirm=confirm)
         return top if languages.close(confirm, top) else None
 
@@ -378,7 +436,7 @@ class Engine:
             pu = sum(p.get(c, 0.0) for c in languages.aliases(user))
             if languages.close(top, user) or pu >= 0.3:
                 return user, False
-        top = self.stt.detect_between(audio16k, sorted(self.stt.languages))
+        top = self.detect_between(audio16k, sorted(self.stt.languages))
         return (user if languages.close(top, user) else top), False
 
     def pair_transcript(self, audio16k: np.ndarray, user: str, other: str) -> tuple[str, Transcript]:
@@ -433,7 +491,7 @@ class Engine:
         return out
 
     def who_spoke_pair(self, audio16k: np.ndarray, user: str, other: str) -> str:
-        lang = self.stt.detect_between(audio16k, self._pair(user, other))
+        lang = self.detect_between(audio16k, self._pair(user, other))
         picked = user if languages.same(lang, user) else other
         return self._short_clip_check(audio16k, user, other, picked)
 

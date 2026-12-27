@@ -18,6 +18,9 @@ import numpy as np
 from . import languages, paths
 
 PIPER_REPO = "rhasspy/piper-voices"
+# Large voices that also exist in a lighter version, from the same speaker. On two processor cores the large
+# English one needs 1.1 s for a sentence, a lighter one 0.2 s (2026-12-27). Small computers get the lighter one.
+LIGHTER = {"de_DE-thorsten-high", "en_GB-cori-high", "en_US-ljspeech-high"}
 
 
 @dataclass
@@ -36,7 +39,13 @@ class VoiceUnavailable(Exception):
 
 
 class VoiceCatalog:
-    def __init__(self, path: Path = paths.VOICE_CATALOG_FILE):
+    def __init__(self, path: Path = paths.VOICE_CATALOG_FILE, small: bool | None = None):
+        """`small`: prefer lighter voices. None = decide by this computer."""
+        if small is None:
+            from . import hardware
+
+            small = hardware.small_computer()
+        self.small = small
         self.data = json.loads(Path(path).read_text(encoding="utf-8"))
         self.locales: dict[str, dict] = self.data["languages"]
 
@@ -60,7 +69,11 @@ class VoiceCatalog:
         else:
             pick, g = entry["unknown_gender"], "unknown"
             note = f"{entry['name']}: no voice with a known gender; using {pick['voice']}."
-        return VoiceChoice(loc, pick["voice"], pick["onnx"], pick.get("speaker"), g, pick["gender_source"], note)
+        voice, onnx = pick["voice"], pick["onnx"]
+        # A large voice that is already here stays in use: the computer may have no internet now.
+        if self.small and voice in LIGHTER and not (paths.VOICES_DIR / onnx).exists():
+            voice, onnx = voice.replace("-high", "-medium"), onnx.replace("/high/", "/medium/").replace("-high", "-medium")
+        return VoiceChoice(loc, voice, onnx, pick.get("speaker"), g, pick["gender_source"], note)
 
 
 class VoiceManager:
@@ -112,12 +125,25 @@ class VoiceManager:
                 return self._loaded[choice.voice]
         if not self.is_downloaded(choice):
             self.download(choice)
-        voice = PiperVoice.load(self.local_path(choice))
+        voice = self._load_small(choice) if self.catalog.small else PiperVoice.load(self.local_path(choice))
         with self._lock:
             self._loaded[choice.voice] = voice
             while len(self._loaded) > self.keep:
                 self._loaded.popitem(last=False)
         return voice
+
+    def _load_small(self, choice: VoiceChoice):
+        """PiperVoice.load(), but memory goes back after each sentence. Two voices then take 0.2 GB in place
+        of 0.7 GB, and a sentence takes about a fifth longer (2026-12-27)."""
+        import onnxruntime as ort
+        from piper_tts import PiperConfig, PiperVoice
+
+        path = self.local_path(choice)
+        so = ort.SessionOptions()
+        so.enable_cpu_mem_arena = False
+        config = json.loads(path.with_suffix(".onnx.json").read_text(encoding="utf-8"))
+        return PiperVoice(config=PiperConfig.from_dict(config),
+                          session=ort.InferenceSession(str(path), so, providers=["CPUExecutionProvider"]))
 
     def preload(self, choice: VoiceChoice) -> None:
         self._voice(choice)
