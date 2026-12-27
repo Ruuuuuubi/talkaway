@@ -203,4 +203,4 @@ their own licences:
 
 Because of NLLB-200, use the app for private and other non-commercial purposes.
 
-The letters in the logo are Plus Jakarta Sans (SIL Open Font License 1.1).
+The letters in the logo are Nunito (SIL Open Font License 1.1).
