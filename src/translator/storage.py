@@ -11,6 +11,7 @@ from . import custom, hardware, models, paths
 
 # What each model folder is, for the Storage tab.
 LABELS = {
+    hardware.COHERE: ("speech", "Speech: Cohere Transcribe 2, 14 languages"),
     hardware.NANO: ("speech", "Speech: Cohere Nano, 14 languages"),
     hardware.PARAKEET: ("speech", "Speech: Parakeet v3, 25 languages"),
     hardware.WHISPER_SMALL: ("speech", "Speech: fast (small)"),
@@ -58,7 +59,7 @@ def in_use(config, report) -> dict[str, str]:
         models.local_dir(models.NLLB_MODELS.get(config.translation_model, models.NLLB_REPO)).name:
             "the translation model in use",
     }
-    for speech in filter(None, {report.whisper_model, config.whisper_model}):
+    for speech in filter(None, {report.whisper_model, hardware.fast_model(config, report) or config.whisper_model}):
         files = hardware.files_repo(speech, report.device, report.gpu_backend)
         need.setdefault(models.local_dir(files).name, "the speech model in use")
     if report.device == "GPU" and report.gpu_backend == "directml":

@@ -1,12 +1,14 @@
-"""Two newer speech models that run on any processor, no graphics card needed.
+"""Newer speech models that write down some languages better than Whisper.
 
-  Cohere Transcribe 2 Nano   14 languages, Apache-2.0
-  Parakeet TDT 0.6B v3       25 European languages, CC-BY-4.0
+  Cohere Transcribe 2        14 languages, Apache-2.0, best on a graphics card
+  Cohere Transcribe 2 Nano   the same 14 languages, on any processor
+  Parakeet TDT 0.6B v3       25 European languages, CC-BY-4.0, on any processor
 
-They only write down speech in a language they are told (Nano) or know (Parakeet). Whisper stays
+They only write down speech in a language they are told (Cohere) or know (Parakeet). Whisper stays
 loaded beside them: it finds out which language was spoken, and handles every other language.
-Measured 2026-12-22 on 180 recordings of real people (FLEURS, six languages), wrong words in
-quiet / with background noise: Nano 4.7 / 7.9 %, Parakeet 5.2 / 10.3 %, Whisper large-v3 turbo
+They run in their own process (stt_worker.py).
+Measured 2026-12-22 and 2026-12-27 on 180 recordings of real people (FLEURS, six languages), wrong
+words in quiet / with background noise: Cohere Transcribe 2 2.7 / 4.1 %, Nano 4.7 / 7.9 %, Parakeet 5.2 / 10.3 %, Whisper large-v3 turbo
 4.7 / 13.7 %, Whisper small 11.6 / 27.2 %. See docs/MODELS.md.
 """
 from __future__ import annotations
@@ -23,29 +25,40 @@ import numpy as np
 from .langprob import _hz_to_mel, _mel_to_hz
 from .stt import Transcript, _as_input
 
+COHERE = "onnx-community/cohere-transcribe-2.0-ONNX"
 NANO = "onnx-community/cohere-transcribe-2.0-nano-ONNX"
 PARAKEET = "istupakov/parakeet-tdt-0.6b-v3-onnx"
 
+COHERE_FILES = ["config.json", "tokenizer.json", "onnx/encoder_model_q4f16.onnx", "onnx/encoder_model_q4f16.onnx_data",
+                "onnx/encoder_model_q4f16.onnx_data_1", "onnx/decoder_model_merged_q4f16.onnx",
+                "onnx/decoder_model_merged_q4f16.onnx_data"]
 NANO_FILES = ["config.json", "tokenizer.json", "onnx/encoder_model_q4.onnx", "onnx/encoder_model_q4.onnx_data",
               "onnx/decoder_model_merged_q4.onnx", "onnx/decoder_model_merged_q4.onnx_data"]
 PARAKEET_FILES = ["config.json", "vocab.txt", "nemo128.onnx", "encoder-model.int8.onnx",
                   "decoder_joint-model.int8.onnx"]
-FILES = {NANO: NANO_FILES, PARAKEET: PARAKEET_FILES}
+FILES = {COHERE: COHERE_FILES, NANO: NANO_FILES, PARAKEET: PARAKEET_FILES}
 
 NANO_LANGUAGES = frozenset("ar de el en es fr it ja ko nl pl pt vi zh".split())
 PARAKEET_LANGUAGES = frozenset("bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk".split())
-LANGUAGES = {NANO: NANO_LANGUAGES, PARAKEET: PARAKEET_LANGUAGES}
+LANGUAGES = {COHERE: NANO_LANGUAGES, NANO: NANO_LANGUAGES, PARAKEET: PARAKEET_LANGUAGES}
 
 RATE = 16_000
 WINDOW = 30 * RATE  # longer audio is cut into pieces; a spoken sentence is almost always one
 
 
-def _session(path: Path, threads: int):
+def _session(path: Path, threads: int, gpu: bool = False):
     import onnxruntime as ort
 
     so = ort.SessionOptions()
     so.log_severity_level = 3
     so.intra_op_num_threads = threads
+    if gpu:  # DirectML: any graphics card on Windows
+        so.enable_mem_pattern = False
+        so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        s = ort.InferenceSession(str(path), so, providers=["DmlExecutionProvider", "CPUExecutionProvider"])
+        if s.get_providers()[0] != "DmlExecutionProvider":
+            raise RuntimeError("the graphics card could not be used")
+        return s
     # Processors without VNNI (for example Ryzen 5000) overflow in 8-bit matrix products, and
     # Parakeet then returns no text at all (2026-12-22). This setting avoids the overflow.
     so.add_session_config_entry("session.x64quantprecision", "1")
@@ -62,13 +75,21 @@ class _FastSTT:
     repo = ""
     device = "CPU"
 
-    def __init__(self, model_dir: Path):
+    def __init__(self, model_dir: Path, gpu: bool = False):
         self.model_dir = Path(model_dir)
+        if gpu:
+            self.device = "GPU"
         self.languages = LANGUAGES[self.repo]
         self._lock = threading.Lock()
         t0 = time.perf_counter()
         self._load()
         self.load_seconds = time.perf_counter() - t0
+
+    def warm_up(self) -> None:
+        """The first runs are slower: spend that time now, not on the user's first sentence."""
+        for s in (1, 2, 3, 4) if self.device == "GPU" else (1, 2):
+            noise = np.random.default_rng(s).standard_normal(RATE * s) * 0.01
+            self.transcribe(noise.astype(np.float32), "en")
 
     def transcribe(self, audio: np.ndarray, language: str) -> Transcript:
         if language not in self.languages:
@@ -126,17 +147,24 @@ class NanoSTT(_FastSTT):
     """Audio -> log-mel -> encoder -> decoder with a cache, told the language in its prompt."""
 
     repo = NANO
+    VERSION = "q4"
     PROMPT = (13764, 7, 4, 5)
     END = 3
 
     def _load(self) -> None:
         d, n = self.model_dir, _threads()
-        self._enc = _session(d / "onnx" / "encoder_model_q4.onnx", n)
-        self._dec = _session(d / "onnx" / "decoder_model_merged_q4.onnx", n)
+        # Only the listening part (encoder) gains from a graphics card. The writing part takes one small
+        # step per word piece, and those are four to eight times slower there (2026-12-27, RX 9070 XT).
+        self._enc = _session(d / "onnx" / f"encoder_model_{self.VERSION}.onnx", n, self.device == "GPU")
+        self._dec = _session(d / "onnx" / f"decoder_model_merged_{self.VERSION}.onnx", n)
         j = json.loads((d / "tokenizer.json").read_text(encoding="utf-8"))
         self._vocab = {i: t for t, i in j["model"]["vocab"].items()}
         self._special = {t["content"]: t["id"] for t in j["added_tokens"]}
-        self._past = [(i.name, i.shape[1]) for i in self._dec.get_inputs() if i.name.startswith("past")]
+        kinds = {i.name: np.float16 if "float16" in i.type else np.float32
+                 for i in (*self._enc.get_inputs(), *self._dec.get_inputs())}
+        self._in, self._hidden = kinds["input_features"], kinds["encoder_hidden_states"]
+        self._past = [(i.name, i.shape[1], i.shape[3], kinds[i.name])
+                      for i in self._dec.get_inputs() if i.name.startswith("past")]
         self._outs = [o.name for o in self._dec.get_outputs()]
         # 128 Slaney mel bands over a 512-point spectrum, 25 ms window every 10 ms
         freq = np.linspace(0, 8000, 257)
@@ -156,9 +184,10 @@ class NanoSTT(_FastSTT):
         return ((m - m.mean(0)) / (m.std(0, ddof=1) + 1e-5)).astype(np.float32)
 
     def _text(self, a: np.ndarray, language: str) -> str:
-        hidden = self._enc.run(["last_hidden_state"], {"input_features": self._features(a)[None]})[0]
+        hidden = self._enc.run(["last_hidden_state"], {"input_features": self._features(a)[None].astype(self._in)})[0]
+        hidden = hidden.astype(self._hidden)
         feed = [*self.PROMPT, self._special["<|verbatim|>"], self._special[f"<|{language}|>"]]
-        past = {name: np.zeros((1, heads, 0, 128), np.float32) for name, heads in self._past}
+        past = {name: np.zeros((1, heads, 0, width), kind) for name, heads, width, kind in self._past}
         ids: list[int] = []
         limit = int(24 + 12 * len(a) / RATE)  # a longer answer is the model repeating itself
         while len(ids) < limit:
@@ -179,8 +208,15 @@ class NanoSTT(_FastSTT):
         return text.replace("▁", " ").strip()
 
 
-CLASSES = {NANO: NanoSTT, PARAKEET: ParakeetSTT}
+class CohereSTT(NanoSTT):
+    """The full model: the same steps, four times as large."""
+
+    repo = COHERE
+    VERSION = "q4f16"
 
 
-def load(repo: str, model_dir: Path) -> _FastSTT:
-    return CLASSES[repo](model_dir)
+CLASSES = {COHERE: CohereSTT, NANO: NanoSTT, PARAKEET: ParakeetSTT}
+
+
+def load(repo: str, model_dir: Path, gpu: bool = False) -> _FastSTT:
+    return CLASSES[repo](model_dir, gpu and repo == COHERE)

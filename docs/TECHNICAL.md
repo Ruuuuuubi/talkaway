@@ -10,25 +10,32 @@ page, [MODELS.md](MODELS.md).
 flowchart LR
     mic([Microphone]) --> vad[Speech detection<br/>Silero VAD]
     vad --> lang[Which language<br/>Whisper]
-    lang --> stt[Speech to text<br/>Cohere Nano, Parakeet or Whisper]
+    lang --> stt[Speech to text<br/>Cohere, Parakeet or Whisper]
     stt --> mt[Translation<br/>NLLB-200]
     typed([Typed text]) --> mt
     mt --> tts[Voice<br/>Piper]
     tts --> spk([Speaker])
 ```
 
-One Python process runs all steps, with a small web page as the interface (FastAPI and plain HTML).
+One Python process runs all steps (a second one runs the newer speech model, see below), with a small web page as the interface (FastAPI and plain HTML).
 
 | Step | Runs with | Where |
 | --- | --- | --- |
 | Speech detection | ONNX Runtime | processor |
 | Whisper | DirectML on Windows graphics cards; OpenVINO on Intel graphics, NPU and any processor, also in a Mac | graphics card, NPU or processor |
+| Cohere Transcribe 2 (`stt_fast.py`) | DirectML and ONNX Runtime | listens on the graphics card (Windows), writes on the processor |
 | Cohere Nano, Parakeet (`stt_fast.py`) | ONNX Runtime | processor |
 | NLLB-200 | CTranslate2 | processor, or an NVIDIA card |
 | Piper voices | ONNX Runtime | processor |
 
-Whisper always finds the language. If Cohere Nano or Parakeet is chosen and knows that language, it writes
-the text; otherwise Whisper does. Which models were compared, and why these were chosen: [MODELS.md](MODELS.md).
+Whisper always finds the language. If a Cohere model or Parakeet is loaded and knows that language, it writes
+the text; otherwise Whisper does. On **Automatic** (`whisper_model: null` in the settings) the app picks that model
+from the two languages and the computer (`hardware.best_speech_model`), and again when the languages change.
+
+These newer models run in their own process (`stt_worker.py`), which talks to the app over stdin and stdout and opens
+no network port. ONNX Runtime stops all other Python code while it opens a model: about 15 s for Cohere Transcribe 2.
+In its own process it loads while Whisper already works, and takes over its languages when it is ready. If it stops,
+Whisper writes the sentence instead. Which models were compared, and why these were chosen: [MODELS.md](MODELS.md).
 
 ## Intel NPU and GPU on Linux (Fedora)
 

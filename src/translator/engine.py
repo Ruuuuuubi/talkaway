@@ -7,11 +7,12 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import custom, hardware, languages, models, paths, stt_fast
+from . import custom, hardware, languages, models, paths
 from .config import AppConfig
 from .langprob import LanguageProber
 from .stt import Transcript, WhisperSTT, looks_hallucinated
 from .stt_ort import OrtWhisperSTT
+from .stt_worker import WorkerSTT
 from .translate import NLLBTranslator, Translation
 from .tts import VoiceChoice, VoiceManager, VoiceUnavailable
 
@@ -46,13 +47,19 @@ class Engine:
         self._progress = progress
         self._swap_lock = threading.Lock()
         custom.register_all(config, self.report.gpu_backend)
-        self.stt = self._load_stt(progress)
-        self.fast = self._load_fast()  # None, or a model that writes down some languages better
+        self._usual = (self.report.device, self.report.whisper_model)  # the Whisper for this computer
+        self.auto_target: str | None = None  # target "Auto": the first other language heard
+        # None, or a model that writes down some languages better. It loads in its own process at the
+        # same time as the rest, and takes over its languages when it is ready.
+        self.fast = self._start_fast()
+        try:
+            self.stt = self._load_stt(progress)
+        except Exception:
+            self._drop_fast()
+            raise
         self.prober = self._load_prober()
         self.translator = self._make_translator(self.nllb_repo())
         self.voices = VoiceManager()
-        # Target "Auto": the first other language heard becomes the target.
-        self.auto_target: str | None = None
         self._voice_notes_shown: set[str] = set()
 
     @property
@@ -74,7 +81,7 @@ class Engine:
         order = [first] + [d for d in ("GPU", "CPU") if d != first and (d == "CPU" or d in r.devices)]
         last_error: Exception | None = None
         for device in order:
-            model = repo or (r.whisper_model if device == r.device else hardware.default_model(device))
+            model = repo or (self._usual[1] if device == self._usual[0] else hardware.default_model(device))
             if hardware.is_fast(model) or (models.CUSTOM.get(model, {}).get("kind") == "whisper-onnx"
                                            and not self._directml(device)):
                 model = hardware.default_model(device)  # that version only runs on the graphics card
@@ -100,24 +107,56 @@ class Engine:
             return stt
         raise RuntimeError("Whisper could not be loaded on any device") from last_error
 
-    def _load_fast(self, repo: str | None = None):
-        """The newer speech model chosen in Options, on the processor. Whisper alone if it fails."""
-        repo = repo or self.config.whisper_model
-        if not hardware.is_fast(repo):
+    # -- the newer model beside Whisper (stt_worker.py) ---------------------------------------
+    on_speech_change = None  # set by the server: the page shows which model is in use
+
+    def _start_fast(self, repo: str | None = None) -> WorkerSTT | None:
+        """Start loading the newer model for the present settings (or `repo`). Returns at once."""
+        repo = repo or hardware.fast_model(self.config, self.report, self.auto_target)
+        if not repo:
             return None
-        try:
-            stt = stt_fast.load(repo, models.ensure(repo, self._progress))
-            for s in (1, 2):  # the first runs are slower: spend that time here
-                stt.transcribe(np.zeros(16_000 * s, dtype=np.float32), "en")
-            return stt
-        except Exception as e:  # noqa: BLE001 - no internet for the download, not enough memory
-            self.report.notes.append(f"{hardware.MODELS[repo]['label']} could not be loaded, so Whisper is used "
-                                     f"for every language: {str(e).strip().splitlines()[-1][:160]}")
-            return None
+        return WorkerSTT(repo, lambda: models.ensure(repo, self._progress),
+                         hardware.fast_on_gpu(repo, self.report), self._fast_done)
+
+    def _fast_done(self, worker: WorkerSTT) -> None:
+        """A newer model is ready, or failed to load. Then Whisper carries on; on Automatic the smaller
+        Cohere model is tried first (no memory left on the card, no internet for the download)."""
+        if not worker.ready:
+            name = hardware.MODELS[worker.repo]["label"].split(" (")[0]
+            self.report.notes.append(f"{name} could not be loaded: {worker.error}")
+            with self._swap_lock:
+                if self.fast is worker:
+                    self.fast = None
+                    if self.config.whisper_model is None and worker.repo == hardware.COHERE:
+                        self.fast = self._start_fast(hardware.NANO)
+        if self.on_speech_change:
+            self.on_speech_change()
+
+    def _drop_fast(self) -> None:
+        with self._swap_lock:
+            old, self.fast = self.fast, None
+        if old:
+            old.close()
+
+    def follow_languages(self) -> None:
+        """Automatic: after a change of languages, use the newer model that fits them. Whisper keeps
+        working all the time, so nothing has to stop."""
+        if self.config.whisper_model is not None or self.resting:
+            return
+        wanted = hardware.fast_model(self.config, self.report, self.auto_target)
+        if wanted != (self.fast.repo if self.fast else None):
+            self._drop_fast()
+            self.fast = self._start_fast()
+            if self.on_speech_change:
+                self.on_speech_change()
+
+    @property
+    def fast_ready(self) -> bool:
+        return bool(self.fast and self.fast.ready)
 
     @property
     def speech_model(self) -> str:
-        return self.fast.repo if self.fast else self.report.whisper_model
+        return self.fast.repo if self.fast_ready else self.report.whisper_model
 
     def _directml(self, device: str) -> bool:
         return device == "GPU" and self.report.gpu_backend == "directml"
@@ -162,9 +201,9 @@ class Engine:
         GPU, NPU and RAM are free while nobody uses the app. wake() loads them again."""
         import gc
 
+        self._drop_fast()
         with self._swap_lock:
             self.stt = None
-            self.fast = None
             self.prober = None
             self.translator = None
             with self.voices._lock:
@@ -174,11 +213,14 @@ class Engine:
     def wake(self) -> None:
         if not self.resting:
             return
-        stt = self._load_stt(self._progress)
-        fast = self._load_fast()
+        self.fast = self._start_fast()  # loads at the same time, in its own process
+        try:
+            stt = self._load_stt(self._progress)
+        except Exception:
+            self._drop_fast()
+            raise
         with self._swap_lock:
             self.stt = stt
-            self.fast = fast
             self.prober = self._load_prober()
             self.translator = self._make_translator(self.nllb_repo())
 
@@ -226,9 +268,12 @@ class Engine:
         """Move speech recognition to the device chosen in Options."""
         old_backend = self.report.gpu_backend
         self.report = report
+        self._usual = (report.device, report.whisper_model)
+        self._drop_fast()
         if old_backend == "directml":
             self.release_directml()
         self._reload_speech()
+        self.fast = self._start_fast()
 
     def nllb_repo(self) -> str:
         return models.NLLB_MODELS.get(self.config.translation_model, models.NLLB_REPO)
@@ -241,33 +286,48 @@ class Engine:
             self.translator = new
             self.config.translation_model = size
 
-    def switch_model(self, repo: str) -> None:
-        """Change the speech model while the app runs."""
-        if hardware.is_fast(repo):
-            fast = self._load_fast(repo)
-            if fast is None:
-                raise RuntimeError(self.report.notes[-1])
-            if self.config.whisper_model and not hardware.is_fast(self.config.whisper_model):
-                self.config.whisper_model = repo
-                self._reload_speech(repo)  # back to the usual Whisper for this computer
+    def switch_model(self, repo: str | None) -> None:
+        """Change the speech model while the app runs. None = Automatic."""
+        before = self.config.whisper_model
+        if hardware.is_fast(repo):  # the present model works on until the new one is ready
+            if not (self.fast_ready and self.fast.repo == repo):
+                new = self._start_fast(repo)
+                if not new.wait():
+                    raise RuntimeError(new.error or "it did not start")
+                self._drop_fast()
+                self.fast = new
         else:
-            fast = None
-            self._reload_speech(repo)
-        self.fast = fast
+            self._drop_fast()
         self.config.whisper_model = repo
+        own = None if repo is None or hardware.is_fast(repo) else repo  # the Whisper to use; None = the usual one
+        if own or (before and not hardware.is_fast(before)):
+            self._reload_speech(own)
+        if repo is None:
+            self.fast = self._start_fast()
 
     def stt_for(self, lang: str):
         """The model that writes down `lang`: the newer one if it knows the language, else Whisper."""
         fast = self.fast
-        return fast if fast and lang in fast.languages else self.stt
+        return fast if fast and fast.ready and lang in fast.languages else self.stt
 
     def transcribe(self, audio16k: np.ndarray, lang: str) -> Transcript:
-        return self.stt_for(lang).transcribe(audio16k, lang)
+        stt = self.stt_for(lang)
+        try:
+            return stt.transcribe(audio16k, lang)
+        except Exception as e:  # noqa: BLE001
+            if stt is self.stt:
+                raise
+            # The newer model stopped (out of memory, for example): no sentence may be lost.
+            print(f"{stt.repo} failed ({e}). Whisper is used until the models load again.", flush=True)
+            self.report.notes.append(f"{stt.repo.split('/')[-1]} stopped: {e}")
+            if self.on_speech_change:
+                self.on_speech_change()
+            return self.stt.transcribe(audio16k, lang)
 
     def transcribe_between(self, audio16k: np.ndarray, candidates: list[str]) -> Transcript:
         """Which of `candidates` was spoken, and its text. Whisper does both in one pass, unless the
         newer model writes down that language: then Whisper only picks the language."""
-        if not self.fast or not any(c in self.fast.languages for c in candidates):
+        if all(self.stt_for(c) is self.stt for c in candidates):
             return self.stt.transcribe_between(audio16k, candidates)
         t0 = time.perf_counter()
         tr = self.transcribe(audio16k, self.stt.detect_between(audio16k, candidates))
@@ -500,7 +560,9 @@ class Engine:
             return res
 
         if not self.config.target_language:
-            self.auto_target = spoken
+            new, self.auto_target = self.auto_target != spoken, spoken
+            if new and self.fast is None:
+                self.follow_languages()
         self._stage("heard", text=tr.text, src=spoken, tgt=user, direction="incoming")
         tl = self.translator.translate(tr.text, spoken, user)
         res = self._finish(tr, tl, user, self.config.incoming_speed)

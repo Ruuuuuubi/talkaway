@@ -46,14 +46,14 @@ large European languages work best.
 
 ## What do I need?
 
-A Windows, Mac or Linux computer with 8 GB of memory and 2 to 5 GB of free disk space. **A graphics card is not needed.**
-The app picks suitable models for your computer:
+A Windows, Mac or Linux computer with 8 GB of memory and 2 to 6 GB of free disk space. **A graphics card is not needed.**
+You only choose the two languages. The app picks the best models for them and for your computer by itself:
 
 | Your computer | What it uses | A spoken sentence takes |
 | --- | --- | --- |
 | No graphics card, or a small built-in one | Cohere Nano or Parakeet, with a small Whisper; NLLB 600M | about 1 to 2 s |
 | A graphics card (AMD, NVIDIA or Intel) | Cohere Nano with Whisper turbo; NLLB 1.3B | about 1 to 2 s |
-| Best quality, if you can wait | Whisper large-v3; NLLB 1.3B | about 4 to 5 s |
+| Windows and a graphics card with 8 GB or more | Cohere Transcribe 2 with Whisper turbo; NLLB 1.3B | about 2 s |
 
 A Mac always works like the first row: about 2 s on a small test Mac (M2 Pro, shared). So does Linux with an AMD or
 NVIDIA card, because only Intel graphics help there.
@@ -68,7 +68,7 @@ the results and the ones that did not make it.
 1. On this page, choose **Code -> Download ZIP**, and extract it, for example to your Documents folder.
 2. Open the folder and double-click **Install TalkAway**. It takes a few minutes and adds **TalkAway** to
    the Start menu and the desktop.
-3. Start **TalkAway** and choose your languages. It downloads its models once (1.5 to 4.5 GB), and then works
+3. Start **TalkAway** and choose your languages. It downloads its models once (1.5 to 6 GB), and then works
    without the internet.
 
 ### Mac and Linux
@@ -81,7 +81,7 @@ the results and the ones that did not make it.
    ```
 
 2. Open **TalkAway** (Mac: press Cmd + Space and type its name; Linux: look in the app menu) and choose your
-   languages. It downloads its models once (1.5 to 4.5 GB), and then works without the internet.
+   languages. It downloads its models once (1.5 to 6 GB), and then works without the internet.
 3. On a Mac, allow the microphone when it asks. If TalkAway hears nothing later, switch it on under **System Settings ->
    Privacy & Security -> Microphone**.
 
@@ -189,7 +189,7 @@ their own licences:
 | --- | --- |
 | **NLLB-200** (translation) | **CC-BY-NC-4.0: not for commercial use** |
 | Whisper | MIT (turbo), Apache-2.0 (small, large-v3) |
-| Cohere Transcribe 2 Nano | Apache-2.0 |
+| Cohere Transcribe 2 and Cohere Transcribe 2 Nano | Apache-2.0 |
 | Parakeet TDT 0.6B v3 (NVIDIA) | CC-BY-4.0 |
 | Piper voices | one per voice, see its model card |
 

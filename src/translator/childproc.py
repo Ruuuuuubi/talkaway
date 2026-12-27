@@ -68,6 +68,15 @@ def start_tied(cmd: list[str], log: Path | None = None) -> subprocess.Popen:
     return proc
 
 
+def tie(proc: subprocess.Popen) -> None:
+    """Windows: end `proc` when this app ends in any way. Elsewhere its closed stdin tells it to stop."""
+    if WINDOWS:
+        try:
+            _assign_to_job(proc)
+        except OSError:
+            pass  # its closed stdin still ends it
+
+
 def _assign_to_job(proc: subprocess.Popen) -> None:
     import ctypes
     from ctypes import wintypes

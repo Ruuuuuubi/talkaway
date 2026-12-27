@@ -150,6 +150,7 @@ class AppState:
                     if self.report.device == "NPU" else ""
                 self._progress(f"Loading speech recognition on {self.report.device}.{first_npu}")
                 self.engine = Engine(self.config, self.report, progress=self._progress)
+                self.engine.on_speech_change = lambda: self.bus.emit("speech", {})
                 self._progress("Loading voices")
                 for lang in filter(None, {self.config.user_language, self.config.target_language}):
                     try:
@@ -361,7 +362,8 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
             "languages": [{"code": l.code, "name": l.name, "voice": bool(l.piper), "whisper": l.whisper,
                            "translate": bool(l.nllb), "locales": list(l.piper)}
                           for l in sorted(languages.LANGUAGES.values(), key=lambda l: l.name)],
-            "models": [{"repo": repo, "label": m["label"], "device": hardware.device_for(repo, state.report.devices),
+            "models": [{"repo": repo, "label": m["label"], "device": hardware.device_for(repo, state.report.devices)
+                        if not m.get("fast") else "GPU" if hardware.fast_on_gpu(repo, state.report) else "CPU",
                         "languages": sorted(languages.name(c) for c in stt_fast.LANGUAGES[repo]) if m.get("fast") else None,
                         "added": bool(m.get("custom"))}
                        for repo, m in hardware.MODELS.items()],
@@ -370,7 +372,7 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
                                for d, name in state.report.devices.items()],
             "translation_devices": state.report.translation_devices,
             "best_model": hardware.best_speech_model(state.report.device, state.config.user_language,
-                                                     state.config.target_language),
+                                                     state.config.target_language, hardware.roomy_card(state.report)),
             "best_translation": hardware.best_translation_model(state.report.device, state.report.ram_gb),
             "phone_url": state.phone_url,
             "translation_models": {k: models.is_downloaded(v) for k, v in models.NLLB_MODELS.items()},
@@ -389,7 +391,11 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
             "speech": {
                 "model": state.engine.speech_model if state.engine else
                          state.config.whisper_model or state.report.whisper_model,
-                "device": state.engine.fast.device if state.engine and state.engine.fast else state.report.device,
+                "auto": state.config.whisper_model is None,
+                "whisper": state.report.whisper_model,  # finds the language, and writes the other languages
+                "loading": state.engine.fast.repo if state.engine and state.engine.fast
+                           and not state.engine.fast_ready and not state.engine.fast.closed else None,
+                "device": state.engine.fast.device if state.engine and state.engine.fast_ready else state.report.device,
                 "probe_device": state.engine.prober.device if state.engine and state.engine.prober else None,
                 "switching": state.switching,
             },
@@ -437,6 +443,8 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
             state.live.segmenter.cfg.threshold = float(patch["vad_threshold"])
         if state.engine and "target_language" in patch:
             state.engine.auto_target = None
+        if state.engine and {"user_language", "target_language"} & set(patch):
+            await asyncio.to_thread(state.engine.follow_languages)
         if "phone_access" in patch:
             await asyncio.to_thread(set_phone_access, state, bool(patch["phone_access"]))
         if CALL_KEYS & set(patch) and state.live is not None and state.engine_status == "ready":
@@ -480,12 +488,10 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
             state.config.quick_phrases = list(DEFAULT_PHRASES.get(state.config.user_language, []))
         if not state.config.wizard_done:  # the first setup picks the models; later changes are the user's
             state.config.translation_model = hardware.best_translation_model(state.report.device, state.report.ram_gb)
-        if not state.config.whisper_model:
-            best = hardware.best_speech_model(state.report.device, state.config.user_language, state.config.target_language)
-            if hardware.is_fast(best):
-                state.config.whisper_model = best
         state.config.wizard_done = True
         state.config.save()
+        if state.engine:
+            await asyncio.to_thread(state.engine.follow_languages)
         state.load_engine_async()
         return {"ok": True}
 
@@ -588,6 +594,8 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
     async def _shutdown():
         if state.live:
             state.live.stop()
+        if state.engine:
+            state.engine._drop_fast()
         state.phone_closing = True  # the watch must not start the helper again now
         with _phone_lock:
             helper = getattr(state, "tailscale_proc", None)
@@ -660,7 +668,7 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
     async def switch_model(body: dict[str, Any]):
         eng = await state.ensure_engine()
         repo = body.get("repo")
-        if repo not in hardware.MODELS:
+        if repo != "auto" and repo not in hardware.MODELS:
             raise HTTPException(400, "Unknown speech model")
         if state.switching:
             raise HTTPException(409, "A speech model is already loading.")
@@ -668,12 +676,12 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
         was_listening = bool(state.live and state.live.listening)
 
         def run():
-            label = hardware.MODELS[repo]["label"]
+            label = "the best model for your languages" if repo == "auto" else hardware.MODELS[repo]["label"]
             state.bus.emit("progress", {"message": f"Loading {label}. The first time takes up to a minute."})
             try:
                 if was_listening:
                     state.live.stop()
-                eng.switch_model(repo)
+                eng.switch_model(None if repo == "auto" else repo)
                 state.config.save()
                 if was_listening:
                     state.live.start()

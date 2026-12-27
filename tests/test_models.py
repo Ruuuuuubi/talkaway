@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import types
+from pathlib import Path
 
 _TMP = tempfile.mkdtemp(prefix="translator-test-")
 os.environ["XDG_CONFIG_HOME"] = _TMP
@@ -54,6 +55,7 @@ class _Whisper:
 
 
 class _Fast:
+    ready = True
     repo, device, languages = hardware.NANO, "CPU", stt_fast.NANO_LANGUAGES
 
     def transcribe(self, audio, language):
@@ -64,7 +66,19 @@ def main() -> int:
     # -- which model for which computer and languages
     best = hardware.best_speech_model
     check("graphics card, English and German: Nano beside Whisper", best("GPU", "en", "de") == hardware.NANO)
-    check("graphics card, a language Nano lacks: Whisper turbo", best("GPU", "en", "cs") == hardware.WHISPER_TURBO)
+    check("large graphics card: the full Cohere model", best("GPU", "en", "de", True) == hardware.COHERE)
+    check("... also if it knows only one of the two", best("GPU", "en", "cs", True) == hardware.COHERE)
+    check("graphics card, neither known to Cohere: Whisper turbo", best("GPU", "sv", "cs", True) == hardware.WHISPER_TURBO)
+    check("no card: never the full Cohere model by itself", best("CPU", "en", "de", True) == hardware.NANO)
+    card = lambda gb, backend="directml", device="GPU": types.SimpleNamespace(  # noqa: E731
+        device=device, gpu_backend=backend, gpus=[{"vram_gb": gb}])
+    pick = lambda report, **c: hardware.fast_model(AppConfig(**c), report)  # noqa: E731
+    two = {"user_language": "en", "target_language": "de"}
+    check("Automatic by card size", (pick(card(8), **two), pick(card(4), **two), pick(card(16, "openvino"), **two),
+                                     pick(card(16, device="CPU"), **two))
+          == (hardware.COHERE, hardware.NANO, hardware.NANO, hardware.NANO))
+    check("the user's own choice wins", pick(card(16), **two, whisper_model=hardware.WHISPER_TURBO) is None
+          and pick(card(16), **two, whisper_model=hardware.PARAKEET) == hardware.PARAKEET)
     check("no card, English and German: Nano", best("CPU", "en", "de") == hardware.NANO)
     check("no card, Czech and German: Parakeet", best("CPU", "cs", "de") == hardware.PARAKEET)
     check("no card, one known language: a newer model", hardware.is_fast(best("CPU", "en", "hi")))
@@ -96,6 +110,22 @@ def main() -> int:
     r = eng.transcribe_between(a, ["en", "de"])
     check("pair: Whisper picks, newer model writes", (r.text, r.language, r.detected) == ("nano", "de", True))
     check("mixed pair: Whisper writes its own", eng.transcribe_between(a, ["en", "hi"]).text == "whisper")
+    # -- a newer model that is not ready, or stops, never costs a sentence
+    eng.report = types.SimpleNamespace(notes=[])
+    eng.fast.ready = False
+    check("still loading: Whisper writes", eng.transcribe(a, "de").text == "whisper"
+          and eng.transcribe_between(a, ["en", "de"]).text == "whisper")
+
+    class Broken(_Fast):
+        def transcribe(self, audio, language):
+            raise RuntimeError("stopped")
+
+    eng.fast = Broken()
+    check("stops in the middle: Whisper writes the same sentence", eng.transcribe(a, "de").text == "whisper" and eng.report.notes)
+    from translator.stt_worker import WorkerSTT
+
+    w = WorkerSTT(hardware.NANO, lambda: Path(tempfile.mkdtemp()))
+    check("missing files: says so, does not hang", not w.wait(60) and w.error and w._proc.poll() is not None, w.error[:60])
     eng.fast = None
     check("without a newer model", eng.transcribe_between(a, ["en", "de"]).text == "whisper")
 

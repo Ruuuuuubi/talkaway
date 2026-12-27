@@ -102,6 +102,7 @@ DOWNLOAD_MB = {
     "onnx-community/whisper-small": 732,
     "onnx-community/whisper-large-v3-turbo": 1849,
     "onnx-community/whisper-large-v3-ONNX": 4479,
+    "onnx-community/cohere-transcribe-2.0-ONNX": 1544,
     "onnx-community/cohere-transcribe-2.0-nano-ONNX": 523,
     "istupakov/parakeet-tdt-0.6b-v3-onnx": 630,
     NLLB_REPO: 601,

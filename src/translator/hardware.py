@@ -34,7 +34,7 @@ WHISPER_LARGE = "OpenVINO/whisper-large-v3-int8-ov"
 
 # Newer models that need no graphics card, for some languages only (stt_fast.py). Whisper runs
 # beside them: it finds the language, and writes down the languages they do not know.
-NANO, PARAKEET = stt_fast.NANO, stt_fast.PARAKEET
+COHERE, NANO, PARAKEET = stt_fast.COHERE, stt_fast.NANO, stt_fast.PARAKEET
 
 # Speech models the user can pick, with the device each runs best on. Accuracy measured
 # 2026-12-19 on synthetic voices (character similarity, 1.00 = exact):
@@ -43,7 +43,9 @@ NANO, PARAKEET = stt_fast.NANO, stt_fast.PARAKEET
 #   large  GPU  language A 0.97  language B 0.98  1.70 s
 # large-v3-turbo compiles on the NPU but its first inference hits the kernel job timeout.
 MODELS = {
-    NANO: {"label": "Cohere Nano (best in noise, no graphics card needed, 14 languages)", "devices": ["CPU"],
+    COHERE: {"label": "Cohere Transcribe 2 (most accurate, 14 languages)", "devices": ["GPU", "CPU"],
+             "fast": True, "onnx": None, "vram_gb": 2.0, "download_gb": 1.6},
+    NANO: {"label": "Cohere Nano (accurate, no graphics card needed, 14 languages)", "devices": ["CPU"],
            "fast": True, "onnx": None, "vram_gb": 0.0, "download_gb": 0.5},
     PARAKEET: {"label": "Parakeet v3 (fastest, no graphics card needed, 25 European languages)", "devices": ["CPU"],
                "fast": True, "onnx": None, "vram_gb": 0.0, "download_gb": 0.6},
@@ -51,7 +53,7 @@ MODELS = {
                     "onnx": "onnx-community/whisper-small", "vram_gb": 1.0, "download_gb": 0.8},
     WHISPER_TURBO: {"label": "Whisper turbo (accurate, about 100 languages)", "devices": ["GPU", "CPU"],
                     "onnx": "onnx-community/whisper-large-v3-turbo", "vram_gb": 3.0, "download_gb": 1.9},
-    WHISPER_LARGE: {"label": "Whisper large-v3 (most accurate, slow)", "devices": ["GPU", "CPU"],
+    WHISPER_LARGE: {"label": "Whisper large-v3 (accurate, slow, about 100 languages)", "devices": ["GPU", "CPU"],
                     "onnx": "onnx-community/whisper-large-v3-ONNX", "vram_gb": 6.0, "download_gb": 4.7},
 }
 # On the NPU the small model is the only one that runs (turbo hits the driver job timeout).
@@ -84,20 +86,42 @@ def is_fast(repo: str | None) -> bool:
     return bool(repo and MODELS.get(repo, {}).get("fast"))
 
 
-def best_speech_model(device: str, user: str, other: str | None) -> str:
-    """The model to set up on this computer for these two languages (docs/MODELS.md).
-    Nano made the fewest mistakes with background noise, on any computer, so it comes first when it
-    knows both languages. Otherwise a graphics card runs Whisper turbo; without one, the newer
-    models are far more accurate than the small Whisper for the languages they know."""
+def fast_on_gpu(repo: str | None, report) -> bool:
+    """Only the full Cohere model gains from a graphics card, and only DirectML can run it there."""
+    return repo == COHERE and report.device == "GPU" and report.gpu_backend == "directml"
+
+
+def roomy_card(report) -> bool:
+    """Room for the full Cohere model (1.8 GB) beside Whisper turbo and the language check (3.5 GB)."""
+    return report.device == "GPU" and report.gpu_backend == "directml" and bool(report.gpus) \
+        and report.gpus[0]["vram_gb"] >= 7.5
+
+
+def best_speech_model(device: str, user: str, other: str | None, roomy: bool = False) -> str:
+    """Automatic: the model for this computer and these two languages (docs/MODELS.md).
+    Cohere made the fewest mistakes on any computer, above all with background noise, so it writes the
+    languages it knows: the full model on a card with room for it, else Nano. With a graphics card
+    Whisper turbo writes the other languages. Without one, the newer models are far more accurate than
+    the small Whisper, so the one that knows most of the pair is used."""
     pair = [c for c in (user, other) if c]
     if device == "GPU":
-        return NANO if all(c in stt_fast.NANO_LANGUAGES for c in pair) else WHISPER_TURBO
+        if any(c in stt_fast.NANO_LANGUAGES for c in pair):
+            return COHERE if roomy else NANO
+        return WHISPER_TURBO
     for repo in (NANO, PARAKEET):
         if all(c in stt_fast.LANGUAGES[repo] for c in pair):
             return repo
     known = {repo: sum(c in stt_fast.LANGUAGES[repo] for c in pair) for repo in (NANO, PARAKEET)}
     best = max(known, key=known.get)
     return best if known[best] else default_model(device)
+
+
+def fast_model(config, report, other: str | None = None) -> str | None:
+    """The newer model to use beside Whisper with these settings, or None: the user's choice, or, on
+    Automatic (whisper_model is None), the best one for the two languages."""
+    repo = config.whisper_model or best_speech_model(
+        report.device, config.user_language, config.target_language or other, roomy_card(report))
+    return repo if is_fast(repo) else None
 
 
 def best_translation_model(device: str, ram_gb: float) -> str:

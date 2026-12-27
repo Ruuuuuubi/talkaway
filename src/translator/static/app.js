@@ -196,14 +196,17 @@ function renderLights() {
   const msel = $("model"), list = S.models.map((m) => m.repo + (m.repo === S.best_model)).join();
   if (msel.dataset.list !== list) {  // models can be added and removed while the page is open
     msel.dataset.list = list;
-    msel.replaceChildren(...S.models.map((m) => {
+    const auto = document.createElement("option");
+    auto.value = "auto";
+    auto.textContent = "Automatic (recommended): the best for your languages";
+    msel.replaceChildren(auto, ...S.models.map((m) => {
       const o = document.createElement("option");
       o.value = m.repo;
-      o.textContent = m.label + (m.repo === S.best_model ? ", suggested" : "");
+      o.textContent = m.label;
       return o;
     }));
   }
-  if (!sp.switching) msel.value = sp.model;
+  if (!sp.switching) msel.value = sp.auto ? "auto" : S.config.whisper_model || sp.model;
   msel.disabled = !!sp.switching || S.engine.status !== "ready";
   const m = S.models.find((x) => x.repo === msel.value);
   const est = S.estimates && S.estimates.speech[msel.value];
@@ -212,7 +215,21 @@ function renderLights() {
     $("model-hint").textContent = `Uses about ${est.gb} GB of memory${where}. ` +
       (est.downloaded ? `${est.mb} MB on disk.` : `${est.mb} MB download the first time.`) +
       (m.languages ? ` Writes down ${m.languages.join(", ")}. Whisper handles every other language.` : "");
+  } else if (msel.value === "auto") {
+    $("model-hint").textContent = autoHint();
   }
+}
+const modelName = (repo) => ((S.models.find((x) => x.repo === repo) || {}).label || "Whisper").split(" (")[0];
+// Automatic: say in one or two plain sentences what is used now, and why.
+function autoHint() {
+  const sp = S.speech, whisper = modelName(sp.whisper);
+  if (sp.loading) return `${whisper} works now. ${modelName(sp.loading)} is loading and takes over its languages when it is ready.`;
+  const m = S.models.find((x) => x.repo === sp.model && x.languages);
+  const pair = [S.config.user_language, S.config.target_language].filter(Boolean).map(n);
+  if (!m) return `${whisper} is used now${pair.length ? `: the best choice on this computer for ${pair.join(" and ")}` : ""}.`;
+  const own = pair.filter((l) => m.languages.includes(l)), rest = pair.filter((l) => !m.languages.includes(l));
+  return `${modelName(sp.model)} writes down ${own.join(" and ") || "the languages it knows"}. ` +
+    `${whisper} ${rest.length ? `writes down ${rest.join(" and ")}, and ` : ""}finds out which language is spoken.`;
 }
 const sharedGraphics = () => /igpu/i.test(S.hardware.devices.GPU || "");
 
@@ -478,7 +495,7 @@ function setCallDevices(patch) {
 function renderGroups() {
   const c = S.config, m = S.models.find((x) => x.repo === (S.speech && S.speech.model));
   $("now-sound").textContent = c.speak_aloud ? "Speaks aloud" : "Text only";
-  $("now-models").textContent = m ? `${m.label.split(",")[0].split(" (")[0]} on the ${S.speech.device}` : "";
+  $("now-models").textContent = m ? `${S.speech.auto ? "Automatic: " : ""}${modelName(m.repo)}` : "";
   $("now-phone").textContent = S.phone_connected ? "Connected" : c.phone_access ? "Allowed" : "Off";
   $("now-typing").textContent = c.show_quick_phrases ? "Shown" : "Hidden";
   $("now-app").textContent = c.rest_after_minutes ? `Sleeps after ${c.rest_after_minutes} min` : "Never sleeps";
@@ -861,9 +878,9 @@ function renderDevices() {
   cd.value = c.compute_device || "AUTO";
   cd.disabled = busy;
   const now = S.speech && S.speech.device;
-  // The newer models always use the processor; this choice is then only for the Whisper beside them.
-  const own = (S.models || []).find((m) => m.repo === $("model").value && (m.languages || []).length);
-  $("device-hint").textContent = own ? `${own.label.split(" (")[0]} always runs on the processor. This choice is for Whisper, which finds the language.` :
+  // Nano and Parakeet always use the processor; this choice is then only for the Whisper beside them.
+  const own = (S.models || []).find((m) => S.speech && m.repo === S.speech.model && (m.languages || []).length && m.device === "CPU");
+  $("device-hint").textContent = own ? `${modelName(own.repo)} always runs on the processor. This choice is for Whisper, which finds the language.` :
     (now ? `Now running on the ${now}. ` : "") +
     ("GPU" in hw.devices ? "The graphics card is the fastest choice for speech recognition." :
       "No usable graphics card was found, so speech recognition uses the processor.");
@@ -1304,7 +1321,8 @@ async function init() {
   $("model").addEventListener("change", (e) => act(async () => {
     const repo = e.target.value;  // read before re-rendering resets the select
     S.speech.switching = true;
-    S.speech.model = repo;
+    S.speech.auto = repo === "auto";
+    if (repo !== "auto") S.speech.model = repo;
     renderLights();
     await api("/api/model", { repo });
   }));
