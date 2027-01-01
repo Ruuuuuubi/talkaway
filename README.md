@@ -54,8 +54,8 @@ You only choose the two languages. The app picks the best models for them and fo
 
 | Your computer | What it uses | A spoken sentence takes |
 | --- | --- | --- |
-| Two processor cores, 4 GB of memory | Cohere Nano, Parakeet or TinyASR; NLLB 600M; lighter voices | about 3 to 7 s |
-| No graphics card, or a small built-in one | Cohere Nano, Parakeet or TinyASR, with a small Whisper; NLLB 600M | about 1 to 2 s |
+| Two processor cores, 4 GB of memory | Cohere Nano and TinyASR; NLLB 600M; lighter voices | about 3 to 7 s |
+| No graphics card, or a small built-in one | Cohere Nano and TinyASR, with a small Whisper; NLLB 600M | about 1 to 2 s |
 | A graphics card (AMD, NVIDIA or Intel) | Cohere Nano with Whisper turbo; NLLB 1.3B | about 1 to 2 s |
 | Windows and a graphics card with 8 GB or more | Cohere Transcribe 2 with Whisper turbo; NLLB 1.3B | about 2 s |
 

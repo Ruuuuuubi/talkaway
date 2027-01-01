@@ -396,7 +396,7 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
                 "loading": next((m.repo for m in ((state.engine.fast, state.engine.tiny) if state.engine else ())
                                  if m and not m.ready and not m.closed), None),
                 # TinyASR beside another newer model: the languages that it writes
-                "tiny": sorted(languages.name(c) for c in state.engine.tiny.languages) if state.engine and state.engine.tiny_ready else [],
+                "tiny": sorted(languages.name(c) for c in state.engine.tiny_writes) if state.engine else [],
                 "tiny_hears": bool(state.engine and state.engine._tiny_hears()),  # it also finds the language
                 "device": state.engine.fast.device if state.engine and state.engine.fast_ready else
                           "CPU" if state.engine and state.engine.tiny_ready else state.report.device,

@@ -10,7 +10,7 @@ explains the choice and lists everything that was tested, so nobody has to test 
 | **Windows, graphics card with 8 GB or more** (AMD, NVIDIA) | Cohere Transcribe 2 + Whisper turbo | NLLB 1.3B | about 6 GB |
 | **Graphics card with less memory** (AMD, NVIDIA, Intel Arc) | Cohere Nano + Whisper turbo | NLLB 1.3B | about 4.5 GB |
 | **Built-in graphics** (Intel) | Cohere Nano + Whisper turbo | NLLB 1.3B, or 600M with less than 16 GB of memory | about 3 GB |
-| **Built-in graphics** (AMD), or **no graphics card** | Cohere Nano, Parakeet or TinyASR + Whisper small | NLLB 600M | about 1.5 GB |
+| **Built-in graphics** (AMD), or **no graphics card** | Cohere Nano and TinyASR + Whisper small | NLLB 600M | about 1.5 GB |
 
 **An old or cheap computer** (8 GB of memory or less, or two processor cores) uses the last row, with lighter voices. If
 the newer model writes both of your languages, the app does not load Whisper for writing at all. Measured on 2026-12-27 on
@@ -24,8 +24,10 @@ write the text better, but only in their own languages. The app uses each for wh
   Polish, Portuguese, Spanish and Vietnamese.
 - **Parakeet v3** writes Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German,
   Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak,
-  Slovenian, Spanish, Swedish and Ukrainian.
-- **TinyASR** (since 2027-01-01) writes 71 languages, in packs of about 35 MB. The app uses it for the ones that Cohere and Parakeet do not know:
+  Slovenian, Spanish, Swedish and Ukrainian. Since 2027-01-01 Automatic uses it only for Maltese, and TinyASR for the others that Cohere
+  does not know. You can still choose it in Options: it is the fastest.
+- **TinyASR** (since 2027-01-01) writes 71 languages, in packs of about 35 MB. Without a graphics card the app uses it for all that Cohere does not know.
+  These are new, as Parakeet does not know them either:
   Afrikaans, Albanian, Amharic, Armenian, Assamese, Azerbaijani, Bashkir, Belarusian, Bengali, Bosnian, Burmese, Cantonese, Georgian, Gujarati,
   Hebrew, Hindi, Icelandic, Indonesian, Kannada, Kazakh, Khmer, Lao, Macedonian, Malay, Malayalam, Marathi, Mongolian, Norwegian,
   Persian, Punjabi, Serbian, Sinhala, Tajik, Tamil, Tatar, Telugu, Thai, Turkish, Turkmen, Urdu and Uzbek.
@@ -87,7 +89,24 @@ tests on which languages Whisper barely knows.
 **Which language was spoken?** TinyLID (4 MB, part of TinyASR) told the first seven languages from English in 209 of 210 quiet
 recordings and 204 of 210 with noise. Whisper small: 209 and 192. The difference comes from Amharic and Kazakh. So for these languages TinyLID decides.
 
-TinyASR may also be better than Parakeet in Czech, Slovak and some other European languages, by its developer's figures. That was not tested here.
+### TinyASR or Parakeet?
+
+30 FLEURS recordings per language, wrong words in quiet and with noise, on 2027-01-01:
+
+| Language | TinyASR | Parakeet v3 |
+| --- | --- | --- |
+| Bulgarian | **8.5 / 14.3 %** | 10.2 / 18.9 % |
+| Czech | **9.6 / 16.8 %** | 10.2 / 24.2 % |
+| Hungarian | **15.0 / 18.6 %** | 18.4 / 22.2 % |
+| Romanian | **11.5 / 21.5 %** | 14.5 / 30.0 % |
+| Russian | 4.9 / 12.2 % | **4.1 / 10.6 %** |
+| Swedish | 17.7 / 26.9 % | 16.4 / 29.2 % |
+| Average | **11.2 / 18.4 %** | 12.3 / 22.5 % |
+| Download | **35 MB** | 630 MB |
+| Added memory | **0.2 GB** | 1.2 GB |
+| Time for 5 s of speech | 0.4 to 1.2 s | **0.2 s** |
+
+So TinyASR is the better choice for most of these languages, above all where memory and internet are scarce.
 
 ## Translation: results
 

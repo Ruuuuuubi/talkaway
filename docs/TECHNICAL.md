@@ -39,7 +39,7 @@ In its own process it loads while Whisper already works, and takes over its lang
 Whisper writes the sentence instead.
 
 **TinyASR** writes the languages of the conversation that are left over (`hardware.tiny_languages`), in a process of its
-own beside the other model. English and Hindi without a graphics card: Nano writes English and TinyASR writes Hindi. On a
+own beside the other model. English and Hindi without a graphics card: Nano writes English and TinyASR writes Hindi. Parakeet is only chosen for Maltese. On a
 graphics card it only takes the languages in which Whisper turbo makes at least twice as many mistakes
 (`stt_tiny.BEFORE_TURBO`). For those languages TinyLID, a 4 MB model for the same engine, also finds which language was
 spoken, and Whisper only confirms a third one. The app downloads the pack for your languages and no other. Packs and
@@ -115,6 +115,10 @@ card the app also saves work on every computer:
 | Memory of the app there | 3.6 GB | 2.5 GB |
 | Runs with a limit of 3 GB for the app there (2.5 GB is too little for both) | no | yes |
 | Windows desktop (Ryzen 9 5900X, limited to two cores), up to 6 s of speech | 9.2 s | 4.3 s |
+
+English and Hindi with TinyASR, on a Linux server with two cores (Intel Xeon 6973P, 2027-01-01): 1.6 s for a sentence, was 2.8 s. Memory 1.6 GB, was
+2.0 GB. On an ARM server 4.1 s, was 8.1 s, and 2.5 GB, was 3.5 GB. English and Czech with TinyASR in place of Parakeet: 2.2 s, was 2.1 s, and 1.8 GB, was
+2.4 GB. TinyASR wrote 30 Hindi recordings exactly the same on AMD, Intel and ARM processors, with Windows, Linux and macOS.
 
 ## Strict rule: nothing goes out
 

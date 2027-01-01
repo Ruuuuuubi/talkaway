@@ -1,8 +1,8 @@
 """TinyASR by Telegram: very small speech models for 75 languages (Apache-2.0).
 
 One pack of about 35 MB knows one to seven languages, and needs 0.1 GB of memory and one processor core. The app
-uses it for languages that the other models write badly, such as Hindi, Bengali, Amharic, Burmese or Persian. Measured
-on 2027-01-01 with recordings of real people: docs/MODELS.md.
+uses it for languages that Cohere does not know, such as Hindi, Bengali, Amharic, Burmese or Czech. Measured on
+2027-01-01 with recordings of real people: docs/MODELS.md.
 
 The engine (tinyasr/tinyasr.wasm) is the WebAssembly file that its developer publishes: web/tinyasr-relaxed.wasm from
 github.com/dkaraush/tinyasr at 82df8aaa, unchanged. It runs inside wasmtime. Such a file can only use what it is given,

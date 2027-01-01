@@ -80,7 +80,9 @@ def main() -> int:
     check("the user's own choice wins", pick(card(16), **two, whisper_model=hardware.WHISPER_TURBO) is None
           and pick(card(16), **two, whisper_model=hardware.PARAKEET) == hardware.PARAKEET)
     check("no card, English and German: Nano", best("CPU", "en", "de") == hardware.NANO)
-    check("no card, Czech and German: Parakeet", best("CPU", "cs", "de") == hardware.PARAKEET)
+    check("no card, Czech and German: Nano, with TinyASR for Czech", best("CPU", "cs", "de") == hardware.NANO)
+    check("no card, Czech and Slovak: only TinyASR", best("CPU", "cs", "sk") == hardware.TINY)
+    check("no card, Maltese: Parakeet, which is the only one that knows it", best("CPU", "en", "mt") == hardware.PARAKEET)
     check("no card, one known language: a newer model", hardware.is_fast(best("CPU", "en", "hi")))
     check("no card, neither known: TinyASR", best("CPU", "hi", "sw") == hardware.TINY)
     check("... and Whisper if TinyASR does not know them either", best("CPU", "ha", "sw") == hardware.WHISPER_SMALL)
@@ -88,7 +90,8 @@ def main() -> int:
     pc, old = card(8), card(0, "", "CPU")
     say = lambda a, b, **c: {"user_language": a, "target_language": b, **c}  # noqa: E731
     check("no card: TinyASR takes what the newer model does not know", (tiny(old, **say("en", "hi")), tiny(old, **say("hi", "ta")),
-          tiny(old, **say("en", "de")), tiny(old, **say("en", "tr")), tiny(old, **say("en", "sw"))) == (("hi",), ("hi", "ta"), (), ("tr",), ()))
+          tiny(old, **say("en", "de")), tiny(old, **say("en", "tr")), tiny(old, **say("en", "sw")), tiny(old, **say("cs", "de")),
+          tiny(old, **say("ja", "mt"))) == (("hi",), ("hi", "ta"), (), ("tr",), (), ("cs",), ("ja",)))
     check("... and every way to write one language", all(tiny(old, **say("en", c)) == tuple(sorted(g)) for g in languages._SAME for c in g))
     check("graphics card: only where Whisper turbo is much worse", (tiny(pc, **say("en", "hi")), tiny(pc, **say("en", "tr"))) == (("hi",), ()))
     check("chosen in Options: TinyASR writes all it knows, on any computer", tiny(pc, **say("en", "de", whisper_model=hardware.TINY)) == ("de", "en")

@@ -104,21 +104,18 @@ def best_speech_model(device: str, user: str, other: str | None, roomy: bool = F
     """Automatic: the model for this computer and these two languages (docs/MODELS.md).
     Cohere made the fewest mistakes on any computer, above all with background noise, so it writes the
     languages it knows: the full model on a card with room for it, else Nano. With a graphics card
-    Whisper turbo writes the other languages. Without one, the newer models are far more accurate than
-    the small Whisper, so the one that knows most of the pair is used. TinyASR takes the languages that are
-    left (tiny_languages)."""
+    Whisper turbo writes the other languages. Without one, TinyASR writes the languages that are left
+    (tiny_languages). It makes fewer mistakes than Parakeet, above all with noise, with a sixth of the memory and a
+    small download. Only Maltese needs Parakeet."""
     pair = [c for c in (user, other) if c]
     if device == "GPU":
         if any(c in stt_fast.NANO_LANGUAGES for c in pair):
             return COHERE if roomy else NANO
         return WHISPER_TURBO
-    for repo in (NANO, PARAKEET):
-        if all(c in stt_fast.LANGUAGES[repo] for c in pair):
-            return repo
-    known = {repo: sum(c in stt_fast.LANGUAGES[repo] for c in pair) for repo in (NANO, PARAKEET)}
-    best = max(known, key=known.get)
-    if known[best]:
-        return best
+    if any(c in stt_fast.PARAKEET_LANGUAGES - stt_tiny.LANGUAGES for c in pair):
+        return PARAKEET
+    if any(c in stt_fast.NANO_LANGUAGES for c in pair):
+        return NANO
     return TINY if any(c in stt_tiny.LANGUAGES for c in pair) else default_model(device)
 
 

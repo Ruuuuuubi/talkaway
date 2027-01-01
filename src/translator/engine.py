@@ -195,6 +195,11 @@ class Engine:
         return bool(self.tiny and self.tiny.ready)
 
     @property
+    def tiny_writes(self) -> frozenset[str]:
+        tiny = self.tiny  # it can be replaced at any moment
+        return tiny.languages if tiny and tiny.ready else frozenset()
+
+    @property
     def speech_model(self) -> str:
         return self.fast.repo if self.fast_ready else self.tiny.repo if self.tiny_ready else self.report.whisper_model
 
@@ -694,7 +699,7 @@ class Engine:
 
         if not self.config.target_language:
             new, self.auto_target = self.auto_target != spoken, spoken
-            if new and self.fast is None:
+            if new:
                 self.follow_languages()
         self._stage("heard", text=tr.text, src=spoken, tgt=user, direction="incoming")
         tl = self.translator.translate(tr.text, spoken, user)

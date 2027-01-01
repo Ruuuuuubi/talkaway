@@ -83,6 +83,17 @@ def main() -> int:
     check("auto target", eng.auto_target == "fr" and first.direction == "incoming"
           and (nxt.direction, nxt.translation.tgt) == ("outgoing", "fr"),
           f"target became {eng.auto_target}; next German clip -> {nxt.translation.tgt}")
+
+    # The same with a language that TinyASR writes: it must start although another model already runs.
+    # Whisper cannot tell spoken Hindi from Urdu well, so both are right here.
+    a, rate, _ = eng.voices.synthesize("क्या आप मुझे बता सकते हैं कि रेलवे स्टेशन कहाँ है?", eng.voice_for("hi"))
+    hindi = np.concatenate([resample(a.astype(np.float32) / 32768, rate), np.zeros(4800, np.float32)]).astype(np.float32)
+    eng.auto_target = None
+    eng.local(hindi)
+    started = bool(eng.tiny and eng.tiny.wait(300))
+    again = eng.local(hindi)
+    check("auto target with TinyASR", started and eng.auto_target in eng.tiny.languages and eng.auto_target in ("hi", "ur")
+          and again.direction == "incoming", f"{eng.auto_target}: {again.transcript.text} -> {again.translation.text}")
     print("ALL PASSED" if not fails else f"{fails} FAILED")
     return 1 if fails else 0
 
