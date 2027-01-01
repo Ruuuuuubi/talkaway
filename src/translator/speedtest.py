@@ -23,6 +23,8 @@ def plan(profile: str, config, report) -> dict:
     """What the profile loads, and the estimated memory, before anything runs."""
     if profile == "low":
         speech, device, size = hardware.best_speech_model("CPU", config.user_language, config.target_language), "CPU", "600M"
+        if speech == hardware.TINY:  # the test sentence is in a language that its packs here may not know
+            speech = hardware.WHISPER_SMALL
     elif profile == "high":
         speech = hardware.WHISPER_TURBO
         device = "GPU" if "GPU" in report.devices else "CPU"

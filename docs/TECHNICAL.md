@@ -10,7 +10,7 @@ page, [MODELS.md](MODELS.md).
 flowchart LR
     mic([Microphone]) --> vad[Speech detection<br/>Silero VAD]
     vad --> lang[Which language<br/>Whisper]
-    lang --> stt[Speech to text<br/>Cohere, Parakeet or Whisper]
+    lang --> stt[Speech to text<br/>Cohere, Parakeet, TinyASR or Whisper]
     stt --> mt[Translation<br/>NLLB-200]
     typed([Typed text]) --> mt
     mt --> tts[Voice<br/>Piper]
@@ -25,6 +25,7 @@ One Python process runs all steps (a second one runs the newer speech model, see
 | Whisper | DirectML on Windows graphics cards; OpenVINO on Intel graphics, NPU and any processor, also in a Mac | graphics card, NPU or processor |
 | Cohere Transcribe 2 (`stt_fast.py`) | DirectML and ONNX Runtime | listens on the graphics card (Windows), writes on the processor |
 | Cohere Nano, Parakeet (`stt_fast.py`) | ONNX Runtime | processor |
+| TinyASR and TinyLID (`stt_tiny.py`) | its own WebAssembly engine, in wasmtime | processor, one core |
 | NLLB-200 | CTranslate2 | processor, or an NVIDIA card |
 | Piper voices | ONNX Runtime | processor |
 
@@ -35,7 +36,18 @@ from the two languages and the computer (`hardware.best_speech_model`), and agai
 These newer models run in their own process (`stt_worker.py`), which talks to the app over stdin and stdout and opens
 no network port. ONNX Runtime stops all other Python code while it opens a model: about 15 s for Cohere Transcribe 2.
 In its own process it loads while Whisper already works, and takes over its languages when it is ready. If it stops,
-Whisper writes the sentence instead. Which models were compared, and why these were chosen: [MODELS.md](MODELS.md).
+Whisper writes the sentence instead.
+
+**TinyASR** writes the languages of the conversation that are left over (`hardware.tiny_languages`), in a process of its
+own beside the other model. English and Hindi without a graphics card: Nano writes English and TinyASR writes Hindi. On a
+graphics card it only takes the languages in which Whisper turbo makes at least twice as many mistakes
+(`stt_tiny.BEFORE_TURBO`). For those languages TinyLID, a 4 MB model for the same engine, also finds which language was
+spoken, and Whisper only confirms a third one. The app downloads the pack for your languages and no other. Packs and
+engine must fit together, so the version of the packs is fixed (`stt_tiny.REVISION`). Sometimes TinyASR returns
+nothing for a good recording ([issue 107](https://github.com/dkaraush/tinyasr/issues/107)). The app then runs it again in its
+quick mode, which did give the text.
+
+Which models were compared, and why these were chosen: [MODELS.md](MODELS.md).
 
 ## Intel NPU and GPU on Linux (Fedora)
 
@@ -117,6 +129,10 @@ The app goes online only to download models and voices. Some packages report on 
 
 **The versions from 2026-12-22 to 2026-12-27 did send the first two.** No speech and no text was in the OpenVINO message.
 `quiet.py` switches all of this off before anything else runs.
+
+**TinyASR's engine cannot go out.** It is a WebAssembly file in wasmtime, which can only use what the app hands to it: a
+clock. `tests/test_models.py` fails if a new version asks for more. wasmtime has network functions for other uses. The app does not
+connect them, and no reporting was found in the package (2027-01-01).
 
 `tests/test_network.py` starts the real app, uses it from start to quit, and fails if any part of it tries to reach another
 computer. It stops the attempt too, so nothing leaves during the test. **Run it before every release, and after every new or updated package.** Events that ONNX Runtime

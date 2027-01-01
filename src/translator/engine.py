@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import custom, hardware, languages, models, paths
+from . import custom, hardware, languages, models, paths, stt_tiny
 from .config import AppConfig
 from .langprob import LanguageProber
 from .stt import Transcript, WhisperSTT, looks_hallucinated
@@ -55,10 +55,12 @@ class Engine:
         # None, or a model that writes down some languages better. It loads in its own process at the
         # same time as the rest, and takes over its languages when it is ready.
         self.fast = self._start_fast()
+        self.tiny = self._start_tiny()  # the same, for languages that neither of the others writes well
         try:
             self.stt = self._load_stt(progress)
         except Exception:
             self._drop_fast()
+            self._drop_tiny()
             raise
         self.prober = self._load_prober()
         self._open_whisper()
@@ -116,6 +118,7 @@ class Engine:
 
     # -- the newer model beside Whisper (stt_worker.py) ---------------------------------------
     on_speech_change = None  # set by the server: the page shows which model is in use
+    tiny: WorkerSTT | None = None
 
     def _start_fast(self, repo: str | None = None) -> WorkerSTT | None:
         """Start loading the newer model for the present settings (or `repo`). Returns at once."""
@@ -125,6 +128,14 @@ class Engine:
         return WorkerSTT(repo, lambda: models.ensure(repo, self._progress),
                          hardware.fast_on_gpu(repo, self.report), self._fast_done)
 
+    def _start_tiny(self) -> WorkerSTT | None:
+        """Start loading TinyASR for the languages of this conversation that it writes best. Returns at once."""
+        wanted = hardware.tiny_languages(self.config, self.report, self.auto_target)
+        if not wanted:
+            return None
+        return WorkerSTT(hardware.TINY, lambda: models.ensure(hardware.TINY, self._progress, stt_tiny.files(wanted)),
+                         on_done=self._fast_done, languages=wanted)
+
     def _fast_done(self, worker: WorkerSTT) -> None:
         """A newer model is ready, or failed to load. Then Whisper carries on; on Automatic the smaller
         Cohere model is tried first (no memory left on the card, no internet for the download)."""
@@ -132,6 +143,8 @@ class Engine:
             name = hardware.MODELS[worker.repo]["label"].split(" (")[0]
             self.report.notes.append(f"{name} could not be loaded: {worker.error}")
             with self._swap_lock:
+                if self.tiny is worker:
+                    self.tiny = None
                 if self.fast is worker:
                     self.fast = None
                     if self.config.whisper_model is None and worker.repo == hardware.COHERE:
@@ -145,17 +158,32 @@ class Engine:
         if old:
             old.close()
 
+    def _drop_tiny(self) -> None:
+        with self._swap_lock:
+            old, self.tiny = self.tiny, None
+        if old:
+            old.close()
+
+    def _renew_tiny(self) -> bool:
+        """Use TinyASR for the present languages and settings. True if that is a change."""
+        if set(hardware.tiny_languages(self.config, self.report, self.auto_target)) == (self.tiny.languages if self.tiny else set()):
+            return False
+        self._drop_tiny()
+        self.tiny = self._start_tiny()
+        return True
+
     def follow_languages(self) -> None:
         """Automatic: after a change of languages, use the newer model that fits them. Whisper keeps
         working all the time, so nothing has to stop."""
-        if self.config.whisper_model is not None or self.resting:
+        if self.config.whisper_model not in (None, hardware.TINY) or self.resting:
             return
         wanted = hardware.fast_model(self.config, self.report, self.auto_target)
-        if wanted != (self.fast.repo if self.fast else None):
+        changed = wanted != (self.fast.repo if self.fast else None)
+        if changed:
             self._drop_fast()
             self.fast = self._start_fast()
-            if self.on_speech_change:
-                self.on_speech_change()
+        if (self._renew_tiny() or changed) and self.on_speech_change:
+            self.on_speech_change()
         self._open_whisper(later=True)
 
     @property
@@ -163,8 +191,12 @@ class Engine:
         return bool(self.fast and self.fast.ready)
 
     @property
+    def tiny_ready(self) -> bool:
+        return bool(self.tiny and self.tiny.ready)
+
+    @property
     def speech_model(self) -> str:
-        return self.fast.repo if self.fast_ready else self.report.whisper_model
+        return self.fast.repo if self.fast_ready else self.tiny.repo if self.tiny_ready else self.report.whisper_model
 
     def _directml(self, device: str) -> bool:
         return device == "GPU" and self.report.gpu_backend == "directml"
@@ -194,11 +226,11 @@ class Engine:
         if later:
             threading.Thread(target=self._open_whisper, name="open-whisper", daemon=True).start()
             return
-        stt, fast = self.stt, self.fast
+        stt, others = self.stt, [m for m in (self.fast, self.tiny) if m]
         if not isinstance(stt, WhisperSTT) or stt.opened:
             return
         pair = [self.config.user_language, self.target]
-        if fast and all(c in fast.languages for c in pair) and fast.wait():
+        if all(any(c in m.languages for m in others) for c in pair) and all([m.wait() for m in others]):
             return
         stt.open()
 
@@ -209,9 +241,10 @@ class Engine:
 
     def detect_between(self, audio16k: np.ndarray, candidates: list[str]) -> str:
         """The most likely of `candidates`."""
-        if self._one_model():
+        if self._one_model() or self._tiny_hears():
             p = self.probabilities(audio16k)
-            return max(candidates, key=lambda c: p.get(c, 0.0))
+            if p:
+                return max(candidates, key=lambda c: p.get(c, 0.0))
         return self.stt.detect_between(audio16k, candidates)
 
     def _load_prober(self):
@@ -245,6 +278,7 @@ class Engine:
         import gc
 
         self._drop_fast()
+        self._drop_tiny()
         with self._swap_lock:
             self.stt = None
             self.prober = None
@@ -261,11 +295,12 @@ class Engine:
     def wake(self) -> None:
         if not self.resting:
             return
-        self.fast = self._start_fast()  # loads at the same time, in its own process
+        self.fast, self.tiny = self._start_fast(), self._start_tiny()  # load at the same time, in their own processes
         try:
             stt = self._load_stt(self._progress)
         except Exception:
             self._drop_fast()
+            self._drop_tiny()
             raise
         with self._swap_lock:
             self.stt = stt
@@ -323,6 +358,7 @@ class Engine:
             self.release_directml()
         self._reload_speech()
         self.fast = self._start_fast()
+        self._renew_tiny()
         self._open_whisper(later=True)
 
     def nllb_repo(self) -> str:
@@ -339,7 +375,9 @@ class Engine:
     def switch_model(self, repo: str | None) -> None:
         """Change the speech model while the app runs. None = Automatic."""
         before = self.config.whisper_model
-        if hardware.is_fast(repo):  # the present model works on until the new one is ready
+        if repo == hardware.TINY:
+            self._drop_fast()
+        elif hardware.is_fast(repo):  # the present model works on until the new one is ready
             if not (self.fast_ready and self.fast.repo == repo):
                 new = self._start_fast(repo)
                 if not new.wait():
@@ -354,12 +392,19 @@ class Engine:
             self._reload_speech(own)
         if repo is None:
             self.fast = self._start_fast()
+        self._renew_tiny()
+        tiny = self.tiny
+        if repo == hardware.TINY and tiny and not tiny.wait():
+            self.config.whisper_model = None if before == hardware.TINY else before
+            raise RuntimeError(tiny.error or "it did not start")
         self._open_whisper(later=True)
 
     def stt_for(self, lang: str):
-        """The model that writes down `lang`: the newer one if it knows the language, else Whisper."""
-        fast = self.fast
-        return fast if fast and fast.ready and lang in fast.languages else self.stt
+        """The model that writes down `lang`: the newer one if it knows the language, then TinyASR, else Whisper."""
+        for m in (self.fast, self.tiny):
+            if m and m.ready and lang in m.languages:
+                return m
+        return self.stt
 
     def transcribe(self, audio16k: np.ndarray, lang: str) -> Transcript:
         stt = self.stt_for(lang)
@@ -387,7 +432,31 @@ class Engine:
 
     # -- which language was spoken --------------------------------------------------------
     def probabilities(self, audio16k: np.ndarray) -> dict[str, float] | None:
-        """Whisper's opinion on the language. One sentence asks several times, and is calculated once."""
+        """How likely each language is, by the small Whisper, or by TinyLID for languages that Whisper barely knows.
+        One sentence asks several times, and is calculated once."""
+        if self._tiny_hears():
+            last = getattr(self, "_last_heard", None)
+            if last is None or last[0] is not audio16k:
+                try:
+                    p = self.tiny.probabilities(audio16k)
+                except Exception as e:  # noqa: BLE001 - Whisper answers instead
+                    print(f"TinyLID failed ({e}). Whisper is used until the models load again.", flush=True)
+                    self.report.notes.append(f"TinyASR stopped: {e}")
+                    if self.on_speech_change:
+                        self.on_speech_change()
+                    p = {}
+                last = self._last_heard = (audio16k, {c: v for c, v in p.items() if c in languages.LANGUAGES})
+            if last[1]:
+                return last[1]
+        return self._whisper_probabilities(audio16k)
+
+    def _tiny_hears(self) -> bool:
+        """TinyLID decides if one of the two languages is one that Whisper barely knows, and it knows both."""
+        tiny = self.tiny
+        return bool(tiny and tiny.ready and tiny.languages & stt_tiny.BEFORE_TURBO) and all(
+            any(a in stt_tiny.HEARS for a in languages.aliases(c)) for c in (self.config.user_language, self.target) if c)
+
+    def _whisper_probabilities(self, audio16k: np.ndarray) -> dict[str, float] | None:
         if not self.prober:
             return None
         last = getattr(self, "_last_probabilities", None)
@@ -416,7 +485,13 @@ class Engine:
             return None
         if p[top] < THIRD_MIN_TOP or pu + po > THIRD_MAX_PAIR:
             return None
-        confirm = top if self._one_model() else self.stt.detect_between(audio16k, sorted(self.stt.languages))
+        if not self._one_model():
+            confirm = self.stt.detect_between(audio16k, sorted(self.stt.languages))
+        elif self._tiny_hears():
+            w = self._whisper_probabilities(audio16k)
+            confirm = max(w, key=w.get)
+        else:
+            confirm = top
         self._debug.update(third_candidate=top, third_npu=round(p[top], 3), third_confirm=confirm)
         return top if languages.close(confirm, top) else None
 

@@ -3,6 +3,7 @@
   Cohere Transcribe 2        14 languages, Apache-2.0, best on a graphics card
   Cohere Transcribe 2 Nano   the same 14 languages, on any processor
   Parakeet TDT 0.6B v3       25 European languages, CC-BY-4.0, on any processor
+  TinyASR                    70 languages in small packs, Apache-2.0, on any processor (stt_tiny.py)
 
 They only write down speech in a language they are told (Cohere) or know (Parakeet). Whisper stays
 loaded beside them: it finds out which language was spoken, and handles every other language.
@@ -21,13 +22,14 @@ from pathlib import Path
 
 import numpy as np
 
-from . import cpu
+from . import cpu, stt_tiny
 from .langprob import _hz_to_mel, _mel_to_hz
 from .stt import Transcript, _as_input
 
 COHERE = "onnx-community/cohere-transcribe-2.0-ONNX"
 NANO = "onnx-community/cohere-transcribe-2.0-nano-ONNX"
 PARAKEET = "istupakov/parakeet-tdt-0.6b-v3-onnx"
+TINY = stt_tiny.REPO
 
 COHERE_FILES = ["config.json", "tokenizer.json", "onnx/encoder_model_q4f16.onnx", "onnx/encoder_model_q4f16.onnx_data",
                 "onnx/encoder_model_q4f16.onnx_data_1", "onnx/decoder_model_merged_q4f16.onnx",
@@ -36,11 +38,11 @@ NANO_FILES = ["config.json", "tokenizer.json", "onnx/encoder_model_q4.onnx", "on
               "onnx/decoder_model_merged_q4.onnx", "onnx/decoder_model_merged_q4.onnx_data"]
 PARAKEET_FILES = ["config.json", "vocab.txt", "nemo128.onnx", "encoder-model.int8.onnx",
                   "decoder_joint-model.int8.onnx"]
-FILES = {COHERE: COHERE_FILES, NANO: NANO_FILES, PARAKEET: PARAKEET_FILES}
+FILES = {COHERE: COHERE_FILES, NANO: NANO_FILES, PARAKEET: PARAKEET_FILES, TINY: stt_tiny.files(())}
 
 NANO_LANGUAGES = frozenset("ar de el en es fr it ja ko nl pl pt vi zh".split())
 PARAKEET_LANGUAGES = frozenset("bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk".split())
-LANGUAGES = {COHERE: NANO_LANGUAGES, NANO: NANO_LANGUAGES, PARAKEET: PARAKEET_LANGUAGES}
+LANGUAGES = {COHERE: NANO_LANGUAGES, NANO: NANO_LANGUAGES, PARAKEET: PARAKEET_LANGUAGES, TINY: stt_tiny.LANGUAGES}
 
 RATE = 16_000
 WINDOW = 30 * RATE  # longer audio is cut into pieces; a spoken sentence is almost always one
@@ -211,7 +213,30 @@ class CohereSTT(NanoSTT):
     VERSION = "q4f16"
 
 
-CLASSES = {COHERE: CohereSTT, NANO: NanoSTT, PARAKEET: ParakeetSTT}
+class TinySTT(_FastSTT):
+    """TinyASR: a pack per group of languages, opened when one of its languages is first heard."""
+
+    repo = TINY
+
+    def _load(self) -> None:
+        self._tiny = stt_tiny.TinyEngine(self.model_dir)
+
+    def warm_up(self) -> None:
+        """Nothing gets faster here. open() takes the place of it."""
+
+    def open(self, languages) -> None:
+        for language in languages:
+            self._tiny.open(language)
+
+    def _text(self, a: np.ndarray, language: str) -> str:
+        return self._tiny.write(a, language)
+
+    def probabilities(self, audio: np.ndarray) -> dict[str, float]:
+        with self._lock:
+            return self._tiny.probabilities(np.asarray(_as_input(audio), dtype=np.float32)[:WINDOW])
+
+
+CLASSES = {COHERE: CohereSTT, NANO: NanoSTT, PARAKEET: ParakeetSTT, TINY: TinySTT}
 
 
 def load(repo: str, model_dir: Path, gpu: bool = False) -> _FastSTT:

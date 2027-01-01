@@ -32,8 +32,9 @@ runs on a computer you own. Your phone can use it from anywhere.
 - **Away from home.** Leave the computer on at home and use your phone as the microphone and speaker.
 
 It hears about 100 languages, translates nearly all of them, and speaks 60. How well depends on the language:
-large European languages work best. **Hindi and many other languages of Asia and Africa still go wrong often on a
-computer without a graphics card**; [Models](docs/MODELS.md) shows which languages work well.
+large European languages work best. Hindi, Bengali, Tamil, Persian, Amharic, Burmese and about 35 more now also work
+without a graphics card. **Swahili, Hausa, Yoruba, Somali and Nepali still go wrong often**;
+[Models](docs/MODELS.md) shows which languages work well.
 
 ## Why not a normal translation app?
 
@@ -53,8 +54,8 @@ You only choose the two languages. The app picks the best models for them and fo
 
 | Your computer | What it uses | A spoken sentence takes |
 | --- | --- | --- |
-| Two processor cores, 4 GB of memory | Cohere Nano or Parakeet; NLLB 600M; lighter voices | about 3 to 7 s |
-| No graphics card, or a small built-in one | Cohere Nano or Parakeet, with a small Whisper; NLLB 600M | about 1 to 2 s |
+| Two processor cores, 4 GB of memory | Cohere Nano, Parakeet or TinyASR; NLLB 600M; lighter voices | about 3 to 7 s |
+| No graphics card, or a small built-in one | Cohere Nano, Parakeet or TinyASR, with a small Whisper; NLLB 600M | about 1 to 2 s |
 | A graphics card (AMD, NVIDIA or Intel) | Cohere Nano with Whisper turbo; NLLB 1.3B | about 1 to 2 s |
 | Windows and a graphics card with 8 GB or more | Cohere Transcribe 2 with Whisper turbo; NLLB 1.3B | about 2 s |
 
@@ -185,7 +186,7 @@ that watches the whole app stops a new version if anything goes out.
 - **[Technical notes](docs/TECHNICAL.md):** how it works, measured speeds, tests, design decisions, known problems.
 - **[Models](docs/MODELS.md):** what was tested, the results, and how to suggest another one.
 
-It is a Python program with a small web page: Silero VAD, Whisper with Cohere Transcribe or Parakeet, NLLB-200 and
+It is a Python program with a small web page: Silero VAD, Whisper with Cohere Transcribe, Parakeet or TinyASR, NLLB-200 and
 Piper. Whisper runs through DirectML or OpenVINO.
 
 ## Licences
@@ -199,6 +200,7 @@ their own licences:
 | Whisper | MIT (turbo), Apache-2.0 (small, large-v3) |
 | Cohere Transcribe 2 and Cohere Transcribe 2 Nano | Apache-2.0 |
 | Parakeet TDT 0.6B v3 (NVIDIA) | CC-BY-4.0 |
+| TinyASR (Telegram), also its [engine](src/translator/tinyasr), which comes with the app | Apache-2.0 |
 | Piper voices | one per voice, see its model card |
 
 Because of NLLB-200, use the app for private and other non-commercial purposes.

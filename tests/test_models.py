@@ -16,7 +16,7 @@ os.environ["XDG_DATA_HOME"] = os.environ["LOCALAPPDATA"] = _TMP  # models go to 
 
 import numpy as np  # noqa: E402
 
-from translator import custom, hardware, languages, models, paths, stt_fast  # noqa: E402
+from translator import custom, hardware, languages, models, paths, stt_fast, stt_tiny  # noqa: E402
 from translator.config import AppConfig  # noqa: E402
 from translator.engine import Engine  # noqa: E402
 from translator.stt import Transcript, _as_input  # noqa: E402
@@ -82,10 +82,23 @@ def main() -> int:
     check("no card, English and German: Nano", best("CPU", "en", "de") == hardware.NANO)
     check("no card, Czech and German: Parakeet", best("CPU", "cs", "de") == hardware.PARAKEET)
     check("no card, one known language: a newer model", hardware.is_fast(best("CPU", "en", "hi")))
-    check("no card, neither known: Whisper", best("CPU", "hi", "sw") == hardware.WHISPER_SMALL)
+    check("no card, neither known: TinyASR", best("CPU", "hi", "sw") == hardware.TINY)
+    check("... and Whisper if TinyASR does not know them either", best("CPU", "ha", "sw") == hardware.WHISPER_SMALL)
+    tiny = lambda report, **c: hardware.tiny_languages(AppConfig(**c), report)  # noqa: E731
+    pc, old = card(8), card(0, "", "CPU")
+    say = lambda a, b, **c: {"user_language": a, "target_language": b, **c}  # noqa: E731
+    check("no card: TinyASR takes what the newer model does not know", (tiny(old, **say("en", "hi")), tiny(old, **say("hi", "ta")),
+          tiny(old, **say("en", "de")), tiny(old, **say("en", "tr")), tiny(old, **say("en", "sw"))) == (("hi",), ("hi", "ta"), (), ("tr",), ()))
+    check("... and every way to write one language", all(tiny(old, **say("en", c)) == tuple(sorted(g)) for g in languages._SAME for c in g))
+    check("graphics card: only where Whisper turbo is much worse", (tiny(pc, **say("en", "hi")), tiny(pc, **say("en", "tr"))) == (("hi",), ()))
+    check("chosen in Options: TinyASR writes all it knows, on any computer", tiny(pc, **say("en", "de", whisper_model=hardware.TINY)) == ("de", "en")
+          and hardware.fast_model(AppConfig(**say("en", "de", whisper_model=hardware.TINY)), pc) is None)
+    check("another model chosen in Options: no TinyASR", tiny(old, **say("en", "hi", whisper_model=hardware.NANO)) == ())
     check("other person on Auto", best("CPU", "en", None) == hardware.NANO)
     known = set(languages.LANGUAGES)
-    check("language codes exist", stt_fast.NANO_LANGUAGES <= known and stt_fast.PARAKEET_LANGUAGES <= known)
+    check("language codes exist", stt_fast.NANO_LANGUAGES <= known and stt_fast.PARAKEET_LANGUAGES <= known
+          and stt_tiny.BEFORE_TURBO <= stt_tiny.LANGUAGES <= stt_tiny.HEARS <= known)
+    check("only the packs that are needed", stt_tiny.files(["hi", "ur", "am"])[2:] == ["models/am.tzf.gz", "models/hi-mr-ur.tzf.gz"])
     tm = hardware.best_translation_model
     check("translation model per computer", (tm("GPU", 32), tm("GPU", 8), tm("CPU", 32)) == ("1.3B", "600M", "600M"))
     if sys.platform == "win32":  # which device a Windows computer gets, by its graphics
@@ -128,6 +141,53 @@ def main() -> int:
     check("missing files: says so, does not hang", not w.wait(60) and w.error and w._proc.poll() is not None, w.error[:60])
     eng.fast = None
     check("without a newer model", eng.transcribe_between(a, ["en", "de"]).text == "whisper")
+
+    # -- TinyASR beside the others: it writes its languages, and TinyLID tells which one was spoken
+    class Tiny(_Fast):
+        repo, languages, asked, answer = hardware.TINY, frozenset({"hi"}), 0, {"hi": 0.9, "en": 0.1, "other": 0.0}
+
+        def transcribe(self, audio, language):
+            return Transcript("tiny", language, "CPU", 0.1, False)
+
+        def probabilities(self, audio):
+            Tiny.asked += 1
+            if self.answer is None:
+                raise RuntimeError("stopped")
+            return self.answer
+
+    eng.config, eng.auto_target = AppConfig(user_language="en", target_language="hi"), None
+    eng.fast, eng.tiny = _Fast(), Tiny()
+    check("each language by its own model", [eng.transcribe(a, c).text for c in ("en", "hi", "sw")] == ["nano", "tiny", "whisper"])
+    r = eng.transcribe_between(a, ["en", "hi"])
+    eng.probabilities(a)
+    check("TinyLID picks the language, once per sentence", (r.text, r.language, Tiny.asked) == ("tiny", "hi", 1), Tiny.asked)
+    eng.tiny.answer = None
+    check("TinyLID stops: Whisper picks", eng.detect_between(np.zeros(16_000, np.float32), ["en", "de"]) == "de"
+          and "TinyASR stopped" in eng.report.notes[-1])
+    eng.config.target_language = "ha"  # a language that TinyLID does not know: it would guess
+    check("TinyLID is not asked about a language it does not know", not eng._tiny_hears())
+    eng.tiny = None
+
+    # -- the strict rule, for the TinyASR engine: it can use a clock and nothing else
+    import hashlib
+
+    import wasmtime
+
+    module = wasmtime.Module(wasmtime.Engine(), stt_tiny.ENGINE.read_bytes())
+    wants = [(i.module, i.name) for i in module.imports]
+    check("STRICT: the TinyASR engine asks for a clock and nothing else", wants == [("env", "now")], wants)
+    check("... and is the file that was checked", hashlib.sha256(stt_tiny.ENGINE.read_bytes()).hexdigest()
+          == "02f5b68c069a71596817992adfdfeb1657e979b39fdb9463c48ecbef7acf1e1d")
+
+    def starts(extra: str) -> bool:
+        engine = wasmtime.Engine()
+        try:
+            stt_tiny._Box(engine, wasmtime.Module(engine, f'(module (import "env" "now" (func (result f64))) {extra} (memory (export "memory") 1))'))
+            return True
+        except wasmtime.WasmtimeError:
+            return False
+
+    check("... an engine that asks for more does not start", starts("") and not starts('(import "net" "send" (func))'))
 
     # -- small computers: one language check per sentence, and no Whisper that nobody needs
     from translator import cpu, langprob, stt, tts

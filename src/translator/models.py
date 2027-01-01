@@ -50,28 +50,31 @@ def required_files(repo_id: str) -> list[str]:
     return ONNX_FILES if _is_onnx(repo_id) else _OV_FILES
 
 
-def is_downloaded(repo_id: str) -> bool:
+def is_downloaded(repo_id: str, files: list[str] | None = None) -> bool:
     d = local_dir(repo_id)
-    return all((d / f).is_file() and (d / f).stat().st_size > 0 for f in required_files(repo_id))
+    return all((d / f).is_file() and (d / f).stat().st_size > 0 for f in files or required_files(repo_id))
 
 
-def ensure(repo_id: str, progress: Callable[[str], None] | None = None) -> Path:
-    """Download a model once; later calls return the local path without network access."""
+def ensure(repo_id: str, progress: Callable[[str], None] | None = None, files: list[str] | None = None) -> Path:
+    """Download a model once; later calls return the local path without network access. `files`: only these
+    files of it (TinyASR has a pack per group of languages)."""
     d = local_dir(repo_id)
-    if is_downloaded(repo_id):
+    if is_downloaded(repo_id, files):
         return d
     from huggingface_hub import snapshot_download
 
     if progress:
         progress(f"Downloading {repo_id} ...")
-    from . import downloads, stt_fast
+    from . import downloads, stt_fast, stt_tiny
     from .stt_ort import ONNX_FILES
 
     if repo_id in CUSTOM or repo_id in stt_fast.FILES:
-        patterns = required_files(repo_id)
+        patterns = files or required_files(repo_id)
     else:
         patterns = NLLB_FILES if repo_id in NLLB_MODELS.values() else ONNX_FILES if _is_onnx(repo_id) else None
     revision = CUSTOM.get(repo_id, {}).get("revision")  # exactly the version that was checked
+    if repo_id == stt_tiny.REPO:
+        revision = stt_tiny.REVISION
     total = downloads.remote_bytes(repo_id, patterns)
     last_error: Exception | None = None
     # Up to 3 tries. An interrupted file is resumed where it stopped, not fetched from the start.
@@ -79,7 +82,7 @@ def ensure(repo_id: str, progress: Callable[[str], None] | None = None) -> Path:
         try:
             with downloads.watch(f"Downloading {repo_id.split('/')[-1]}", d, total):
                 snapshot_download(repo_id, local_dir=d, allow_patterns=patterns, revision=revision)
-            if is_downloaded(repo_id):
+            if is_downloaded(repo_id, files):
                 (d / COMPLETE).write_text("ok", encoding="utf-8")
                 if progress:
                     progress(f"Downloaded {repo_id}")
@@ -105,6 +108,7 @@ DOWNLOAD_MB = {
     "onnx-community/cohere-transcribe-2.0-ONNX": 1544,
     "onnx-community/cohere-transcribe-2.0-nano-ONNX": 523,
     "istupakov/parakeet-tdt-0.6b-v3-onnx": 630,
+    "TelegramMessenger/TinyASR": 42,  # one pack and the two shared files
     NLLB_REPO: 601,
     NLLB_LARGE_REPO: 1325,
 }

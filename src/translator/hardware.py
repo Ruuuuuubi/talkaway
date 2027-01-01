@@ -25,7 +25,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import cpu, stt_fast
+from . import cpu, languages, stt_fast, stt_tiny
 
 NPU_NODE = Path("/dev/accel/accel0")
 
@@ -35,7 +35,7 @@ WHISPER_LARGE = "OpenVINO/whisper-large-v3-int8-ov"
 
 # Newer models that need no graphics card, for some languages only (stt_fast.py). Whisper runs
 # beside them: it finds the language, and writes down the languages they do not know.
-COHERE, NANO, PARAKEET = stt_fast.COHERE, stt_fast.NANO, stt_fast.PARAKEET
+COHERE, NANO, PARAKEET, TINY = stt_fast.COHERE, stt_fast.NANO, stt_fast.PARAKEET, stt_fast.TINY
 
 # Speech models the user can pick, with the device each runs best on. Accuracy measured
 # 2026-12-19 on synthetic voices (character similarity, 1.00 = exact):
@@ -50,7 +50,9 @@ MODELS = {
            "fast": True, "onnx": None, "vram_gb": 0.0, "download_gb": 0.5},
     PARAKEET: {"label": "Parakeet v3 (fastest, no graphics card needed, 25 European languages)", "devices": ["CPU"],
                "fast": True, "onnx": None, "vram_gb": 0.0, "download_gb": 0.6},
-    WHISPER_SMALL: {"label": "Whisper small (least memory, less accurate)", "devices": ["NPU", "GPU", "CPU"],
+    TINY: {"label": "TinyASR (least memory, no graphics card needed, 70 languages)", "devices": ["CPU"],
+           "fast": True, "onnx": None, "vram_gb": 0.0, "download_gb": 0.05},
+    WHISPER_SMALL: {"label": "Whisper small (about 100 languages, less accurate)", "devices": ["NPU", "GPU", "CPU"],
                     "onnx": "onnx-community/whisper-small", "vram_gb": 1.0, "download_gb": 0.8},
     WHISPER_TURBO: {"label": "Whisper turbo (accurate, about 100 languages)", "devices": ["GPU", "CPU"],
                     "onnx": "onnx-community/whisper-large-v3-turbo", "vram_gb": 3.0, "download_gb": 1.9},
@@ -103,7 +105,8 @@ def best_speech_model(device: str, user: str, other: str | None, roomy: bool = F
     Cohere made the fewest mistakes on any computer, above all with background noise, so it writes the
     languages it knows: the full model on a card with room for it, else Nano. With a graphics card
     Whisper turbo writes the other languages. Without one, the newer models are far more accurate than
-    the small Whisper, so the one that knows most of the pair is used."""
+    the small Whisper, so the one that knows most of the pair is used. TinyASR takes the languages that are
+    left (tiny_languages)."""
     pair = [c for c in (user, other) if c]
     if device == "GPU":
         if any(c in stt_fast.NANO_LANGUAGES for c in pair):
@@ -114,7 +117,9 @@ def best_speech_model(device: str, user: str, other: str | None, roomy: bool = F
             return repo
     known = {repo: sum(c in stt_fast.LANGUAGES[repo] for c in pair) for repo in (NANO, PARAKEET)}
     best = max(known, key=known.get)
-    return best if known[best] else default_model(device)
+    if known[best]:
+        return best
+    return TINY if any(c in stt_tiny.LANGUAGES for c in pair) else default_model(device)
 
 
 def fast_model(config, report, other: str | None = None) -> str | None:
@@ -122,7 +127,21 @@ def fast_model(config, report, other: str | None = None) -> str | None:
     Automatic (whisper_model is None), the best one for the two languages."""
     repo = config.whisper_model or best_speech_model(
         report.device, config.user_language, config.target_language or other, roomy_card(report))
-    return repo if is_fast(repo) else None
+    return repo if is_fast(repo) and repo != TINY else None
+
+
+def tiny_languages(config, report, other: str | None = None) -> tuple[str, ...]:
+    """The languages of this conversation that TinyASR writes, beside the other models. On Automatic: those that
+    the newer model does not know. On a graphics card Whisper turbo keeps the ones that it writes well."""
+    pair = [c for c in (config.user_language, config.target_language or other) if c]
+    if config.whisper_model == TINY:
+        good = stt_tiny.LANGUAGES
+    elif config.whisper_model is None:
+        fast = fast_model(config, report, other)
+        good = (stt_tiny.BEFORE_TURBO if report.device == "GPU" else stt_tiny.LANGUAGES) - stt_fast.LANGUAGES.get(fast, frozenset())
+    else:  # the user's own choice
+        return ()
+    return tuple(sorted({a for c in pair if c in good for a in languages.aliases(c) if a in stt_tiny.LANGUAGES}))
 
 
 def best_translation_model(device: str, ram_gb: float) -> str:

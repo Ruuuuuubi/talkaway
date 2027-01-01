@@ -393,9 +393,13 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
                          state.config.whisper_model or state.report.whisper_model,
                 "auto": state.config.whisper_model is None,
                 "whisper": state.report.whisper_model,  # finds the language, and writes the other languages
-                "loading": state.engine.fast.repo if state.engine and state.engine.fast
-                           and not state.engine.fast_ready and not state.engine.fast.closed else None,
-                "device": state.engine.fast.device if state.engine and state.engine.fast_ready else state.report.device,
+                "loading": next((m.repo for m in ((state.engine.fast, state.engine.tiny) if state.engine else ())
+                                 if m and not m.ready and not m.closed), None),
+                # TinyASR beside another newer model: the languages that it writes
+                "tiny": sorted(languages.name(c) for c in state.engine.tiny.languages) if state.engine and state.engine.tiny_ready else [],
+                "tiny_hears": bool(state.engine and state.engine._tiny_hears()),  # it also finds the language
+                "device": state.engine.fast.device if state.engine and state.engine.fast_ready else
+                          "CPU" if state.engine and state.engine.tiny_ready else state.report.device,
                 "probe_device": state.engine.prober.device if state.engine and state.engine.prober else None,
                 "switching": state.switching,
             },
@@ -596,6 +600,7 @@ def create_app(config: AppConfig | None = None, autoload: bool = True, url: str 
             state.live.stop()
         if state.engine:
             state.engine._drop_fast()
+            state.engine._drop_tiny()
         state.phone_closing = True  # the watch must not start the helper again now
         with _phone_lock:
             helper = getattr(state, "tailscale_proc", None)

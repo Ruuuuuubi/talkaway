@@ -10,7 +10,7 @@ explains the choice and lists everything that was tested, so nobody has to test 
 | **Windows, graphics card with 8 GB or more** (AMD, NVIDIA) | Cohere Transcribe 2 + Whisper turbo | NLLB 1.3B | about 6 GB |
 | **Graphics card with less memory** (AMD, NVIDIA, Intel Arc) | Cohere Nano + Whisper turbo | NLLB 1.3B | about 4.5 GB |
 | **Built-in graphics** (Intel) | Cohere Nano + Whisper turbo | NLLB 1.3B, or 600M with less than 16 GB of memory | about 3 GB |
-| **Built-in graphics** (AMD), or **no graphics card** | Cohere Nano or Parakeet + Whisper small | NLLB 600M | about 1.5 GB |
+| **Built-in graphics** (AMD), or **no graphics card** | Cohere Nano, Parakeet or TinyASR + Whisper small | NLLB 600M | about 1.5 GB |
 
 **An old or cheap computer** (8 GB of memory or less, or two processor cores) uses the last row, with lighter voices. If
 the newer model writes both of your languages, the app does not load Whisper for writing at all. Measured on 2026-12-27 on
@@ -25,11 +25,15 @@ write the text better, but only in their own languages. The app uses each for wh
 - **Parakeet v3** writes Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German,
   Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak,
   Slovenian, Spanish, Swedish and Ukrainian.
-- **Cohere knows only one of your two languages?** It writes that one, and Whisper writes the other.
+- **TinyASR** (since 2027-01-01) writes 71 languages, in packs of about 35 MB. The app uses it for the ones that Cohere and Parakeet do not know:
+  Afrikaans, Albanian, Amharic, Armenian, Assamese, Azerbaijani, Bashkir, Belarusian, Bengali, Bosnian, Burmese, Cantonese, Georgian, Gujarati,
+  Hebrew, Hindi, Icelandic, Indonesian, Kannada, Kazakh, Khmer, Lao, Macedonian, Malay, Malayalam, Marathi, Mongolian, Norwegian,
+  Persian, Punjabi, Serbian, Sinhala, Tajik, Tamil, Tatar, Telugu, Thai, Turkish, Turkmen, Urdu and Uzbek.
+- **Cohere knows only one of your two languages?** It writes that one, and TinyASR or Whisper writes the other.
 - **You have a fast processor but no graphics card?** You can choose Cohere Transcribe 2 in Options. It takes about
   0.7 s for a 5 s sentence on a fast desktop, and 2.6 GB of memory.
-- **Neither knows your language and you have no graphics card?** Whisper small makes many mistakes in smaller
-  languages. In a test with Hindi, "lives in a small house near the river" became "watches in a hot tub near the
+- **None of them knows your language and you have no graphics card?** This is so for Swahili, Hausa, Yoruba, Somali and Nepali, among
+  others. Whisper small makes many mistakes in smaller languages. In a test with Hindi, "lives in a small house near the river" became "watches in a hot tub near the
   river". Try Whisper turbo on the processor: 1.3 s for a 5 s sentence on a fast desktop, about 5 s on a laptop.
 
 What is measured and what is not: the figures below come from one Windows desktop (Ryzen 9 5900X, Radeon
@@ -57,6 +61,33 @@ including harmless spelling differences. Noise is background noise 10 dB below t
 | Nemotron 3.5 streaming 0.6B | processor | 12.5 % | 29.9 % | 1.2 s | 0.9 GB |
 
 Thirty sentences per language is a small test: treat differences under about one percentage point as equal.
+
+### Languages that Whisper barely knows
+
+30 recordings of real people per language (FLEURS), on 2027-01-01. Above 100 % a model also invents words. For Thai and
+Burmese, which have no spaces between words, letters are counted.
+
+| Language | TinyASR, quiet | TinyASR, noise | Whisper turbo, quiet | Whisper turbo, noise | Whisper small, quiet |
+| --- | --- | --- | --- | --- | --- |
+| Hindi | **14 %** | 17 % | 37 % | not finished | 82 % |
+| Bengali | **14 %** | 14 % | 90 % | not finished | 102 % |
+| Amharic | **16 %** | 21 % | 137 % | not finished | 118 % |
+| Persian | **9 %** | 10 % | 31 % | 35 % | not tested |
+| Tamil | **27 %** | 33 % | 67 % | 85 % | not tested |
+| Kazakh | **8 %** | 11 % | 17 % | 42 % | not tested |
+| Latvian | **8 %** | 11 % | 20 % | 32 % | not tested |
+| Thai (letters) | **6 %** | 10 % | not tested | not tested | not tested |
+| Burmese (letters) | **5 %** | 11 % | not tested | not tested | not tested |
+
+TinyASR gave no text for one of these 540 recordings. It takes 1 to 1.5 s for 5 s of speech on one core of a fast desktop, and its process about 0.2 GB of memory. On a real old
+computer it was not tested. For the other languages the choice follows the
+[comparison by TinyASR's own developer](https://dkaraush.github.io/tinyasr/benchmark.html), which agrees with these
+tests on which languages Whisper barely knows.
+
+**Which language was spoken?** TinyLID (4 MB, part of TinyASR) told the first seven languages from English in 209 of 210 quiet
+recordings and 204 of 210 with noise. Whisper small: 209 and 192. The difference comes from Amharic and Kazakh. So for these languages TinyLID decides.
+
+TinyASR may also be better than Parakeet in Czech, Slovak and some other European languages, by its developer's figures. That was not tested here.
 
 ## Translation: results
 
@@ -86,7 +117,8 @@ Please do not suggest these again unless something has changed, such as a new ve
 | Hy-MT3 1.8B (4-bit ONNX) | translation | No better than NLLB 600M on everyday sentences, and no faster than NLLB 1.3B. Gives nonsense on the graphics card through DirectML. The original, larger versions were not tested. |
 | MADLAD-400 3B (CTranslate2, 8-bit) | translation | As good as NLLB 1.3B, but slower, twice the memory, and sometimes left out or invented part of a sentence. |
 | Nemotron 3.5 streaming 0.6B (4-bit ONNX) | speech | Far more wrong words than Whisper turbo. Does not load on DirectML. |
-| TinyASR (Telegram) | speech | Interesting for weak computers: clearly better than Whisper small with a tenth of the memory. Not as good as Cohere Nano or Parakeet in their languages. Not in the app yet, because it has no Python package; tested with its web version. |
+| TinyASR (Telegram) for English, German, French, Spanish, Polish and Dutch | speech | Clearly better than Whisper small with a tenth of the memory, but not as good as Cohere Nano or Parakeet. In use for other languages, see above, and you can choose it in Options for a very weak computer. |
+| TinyASR on an AI chip (NPU) | speech | Has no version for it. It needs only one processor core. |
 | Whisper large-v3 turbo on an Intel NPU | speech | Compiles, but the first run stops with a driver time-out (Core Ultra 7 258V, Linux). |
 | Whisper small on a graphics card | speech | No faster than on the processor. |
 | Whisper versions trained for one language | speech | Better in that language, but one that was tried wrote every other language as its own. |

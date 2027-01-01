@@ -16,6 +16,8 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "py3langid>=0.4",
+    # Runs the engine of TinyASR (stt_tiny.py) closed off from the network and the files. Apache-2.0.
+    "wasmtime>=51",
     # Microphone and speakers on Windows and Mac (PortAudio, MIT). Linux keeps PipeWire's pw-cat.
     "sounddevice>=0.5",
     # Windows: Whisper on any DirectX 12 GPU (AMD, NVIDIA, Intel). Same `onnxruntime` module as the

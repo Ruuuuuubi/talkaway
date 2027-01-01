@@ -227,9 +227,13 @@ function autoHint() {
   const m = S.models.find((x) => x.repo === sp.model && x.languages);
   const pair = [S.config.user_language, S.config.target_language].filter(Boolean).map(n);
   if (!m) return `${whisper} is used now${pair.length ? `: the best choice on this computer for ${pair.join(" and ")}` : ""}.`;
-  const own = pair.filter((l) => m.languages.includes(l)), rest = pair.filter((l) => !m.languages.includes(l));
+  const tiny = S.models.find((x) => x.repo.endsWith("/TinyASR")), small = pair.filter((l) => (sp.tiny || []).includes(l));
+  const own = m === tiny ? small : pair.filter((l) => m.languages.includes(l));
+  const beside = m === tiny ? [] : small, rest = pair.filter((l) => !own.includes(l) && !beside.includes(l));
   return `${modelName(sp.model)} writes down ${own.join(" and ") || "the languages it knows"}. ` +
-    `${whisper} ${rest.length ? `writes down ${rest.join(" and ")}, and ` : ""}finds out which language is spoken.`;
+    (beside.length ? `${modelName(tiny.repo)} writes down ${beside.join(" and ")}. ` : "") +
+    (sp.tiny_hears ? `${modelName(tiny.repo)} also finds out which language is spoken.` :
+      `${whisper} ${rest.length ? `writes down ${rest.join(" and ")}, and ` : ""}finds out which language is spoken.`);
 }
 const sharedGraphics = () => /igpu/i.test(S.hardware.devices.GPU || "");
 
@@ -495,7 +499,8 @@ function setCallDevices(patch) {
 function renderGroups() {
   const c = S.config, m = S.models.find((x) => x.repo === (S.speech && S.speech.model));
   $("now-sound").textContent = c.speak_aloud ? "Speaks aloud" : "Text only";
-  $("now-models").textContent = m ? `${S.speech.auto ? "Automatic: " : ""}${modelName(m.repo)}` : "";
+  const beside = m && (S.speech.tiny || []).length && !m.repo.endsWith("/TinyASR") ? " and TinyASR" : "";
+  $("now-models").textContent = m ? `${S.speech.auto ? "Automatic: " : ""}${modelName(m.repo)}${beside}` : "";
   $("now-phone").textContent = S.phone_connected ? "Connected" : c.phone_access ? "Allowed" : "Off";
   $("now-typing").textContent = c.show_quick_phrases ? "Shown" : "Hidden";
   $("now-app").textContent = c.rest_after_minutes ? `Sleeps after ${c.rest_after_minutes} min` : "Never sleeps";
@@ -878,9 +883,9 @@ function renderDevices() {
   cd.value = c.compute_device || "AUTO";
   cd.disabled = busy;
   const now = S.speech && S.speech.device;
-  // Nano and Parakeet always use the processor; this choice is then only for the Whisper beside them.
+  // Nano, Parakeet and TinyASR always use the processor; this choice is then only for the Whisper beside them.
   const own = (S.models || []).find((m) => S.speech && m.repo === S.speech.model && (m.languages || []).length && m.device === "CPU");
-  $("device-hint").textContent = own ? `${modelName(own.repo)} always runs on the processor. This choice is for Whisper, which finds the language.` :
+  $("device-hint").textContent = own ? `${modelName(own.repo)} always runs on the processor. This choice is for Whisper, which works beside it.` :
     (now ? `Now running on the ${now}. ` : "") +
     ("GPU" in hw.devices ? "The graphics card is the fastest choice for speech recognition." :
       "No usable graphics card was found, so speech recognition uses the processor.");

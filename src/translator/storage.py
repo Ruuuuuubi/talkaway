@@ -14,6 +14,7 @@ LABELS = {
     hardware.COHERE: ("speech", "Speech: Cohere Transcribe 2, 14 languages"),
     hardware.NANO: ("speech", "Speech: Cohere Nano, 14 languages"),
     hardware.PARAKEET: ("speech", "Speech: Parakeet v3, 25 languages"),
+    hardware.TINY: ("speech", "Speech: TinyASR, small packs for 70 languages"),
     hardware.WHISPER_SMALL: ("speech", "Speech: fast (small)"),
     hardware.WHISPER_TURBO: ("speech", "Speech: accurate (large-v3 turbo)"),
     hardware.WHISPER_LARGE: ("speech", "Speech: most accurate (large-v3)"),
@@ -62,6 +63,8 @@ def in_use(config, report) -> dict[str, str]:
     for speech in filter(None, {report.whisper_model, hardware.fast_model(config, report) or config.whisper_model}):
         files = hardware.files_repo(speech, report.device, report.gpu_backend)
         need.setdefault(models.local_dir(files).name, "the speech model in use")
+    if hardware.tiny_languages(config, report):
+        need.setdefault(models.local_dir(hardware.TINY).name, "the speech model in use")
     if report.device == "GPU" and report.gpu_backend == "directml":
         # The language check runs the small model's graphics card version on the same GPU.
         small = hardware.MODELS[hardware.WHISPER_SMALL]["onnx"]

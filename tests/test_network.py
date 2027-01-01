@@ -235,7 +235,7 @@ def say(audio) -> dict:
     return entries[-1] if len(entries) > before else {}
 
 
-def use_the_app(clip) -> tuple[list[str], set]:
+def use_the_app(clip, hindi) -> tuple[list[str], set]:
     """One whole run. Returns (attempts in Python, connections seen by the system)."""
     LOG.write_text("")
     (TMP / "config" / "talkaway").mkdir(parents=True, exist_ok=True)
@@ -257,8 +257,12 @@ def use_the_app(clip) -> tuple[list[str], set]:
         for path in ("/api/storage", "/api/voices", "/api/audio-devices", "/api/phone/status", "/api/autostart"):
             call(path)
         call("/api/hardware/recheck", {})
-        call("/api/config", {"target_language": "en"})
+        call("/api/config", {"target_language": "hi"})
         check("it changes the language", ready(p))
+        s = call("/api/state")["speech"]
+        check("TinyASR writes Hindi", s["tiny"] == ["Hindi"], s)
+        e = say(hindi)
+        check("a Hindi sentence is translated", e.get("src") == "hi" and bool(e.get("translated")), e.get("translated", ""))
         call("/api/rest", {})
         check("it rests", call("/api/state")["engine"]["status"] == "resting")
         call("/api/load", {})
@@ -309,15 +313,19 @@ def main() -> int:
     from translator.tts import VoiceManager
 
     v = VoiceManager()
-    a, rate, _ = v.synthesize("Où est la gare la plus proche ?", v.catalog.choose("fr", "female"))
-    clip = (resample(a.astype(np.float32) / 32768, rate) * 32767).astype(np.int16)
 
-    attempts, found = use_the_app(clip)
+    def spoken(text, lang):
+        a, rate, _ = v.synthesize(text, v.catalog.choose(lang, "female"))
+        return (resample(a.astype(np.float32) / 32768, rate) * 32767).astype(np.int16)
+
+    clips = spoken("Où est la gare la plus proche ?", "fr"), spoken("सबसे नज़दीकी रेलवे स्टेशन कहाँ है?", "hi")
+
+    attempts, found = use_the_app(*clips)
     if any(x.startswith("download ") for x in attempts):
         print("   It downloaded models or voices. A second run must need no internet at all.")
         bad = [x for x in attempts if not x.startswith("download ")]
         check("STRICT, first run: nothing but downloads", not bad, bad)
-        attempts, found = use_the_app(clip)
+        attempts, found = use_the_app(*clips)
     check("STRICT: no part of the app tried to reach another computer", not attempts, sorted(set(attempts)))
     check("STRICT: the system saw no connection to another computer", not found, sorted(found))
     print("ALL PASSED" if not fails else f"{fails} FAILED")
